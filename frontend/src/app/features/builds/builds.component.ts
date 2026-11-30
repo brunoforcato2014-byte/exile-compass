@@ -19,13 +19,17 @@ export class BuildsComponent {
   readonly replacing = { current: signal(false), target: signal(false) };
   readonly text = { current: signal(''), target: signal('') };
   readonly fieldError = { current: signal(''), target: signal('') };
-  private importRevision: Record<BuildRole, number> = { current: 0, target: 0 };
+
+  constructor() {
+    for (const role of this.roles) this.state.cancelImport(role);
+  }
 
   build(role: BuildRole) { return (role === 'current' ? this.state.current : this.state.target)(); }
   variants(role: BuildRole) { return (role === 'current' ? this.state.currentVariants : this.state.targetVariants)(); }
   selection(role: BuildRole) { return (role === 'current' ? this.state.currentSelection : this.state.targetSelection)(); }
   calculation(role: BuildRole) { return (role === 'current' ? this.state.currentCalculation : this.state.targetCalculation)(); }
-  importing(role: BuildRole) { return (role === 'current' ? this.state.currentLoading : this.state.targetLoading)(); }
+  importing(role: BuildRole) { return (role === 'current' ? this.state.currentImporting : this.state.targetImporting)(); }
+  loadingBuild(role: BuildRole) { return (role === 'current' ? this.state.currentLoading : this.state.targetLoading)(); }
   calculating(role: BuildRole) { return (role === 'current' ? this.state.currentCalculating : this.state.targetCalculating)(); }
   format(value: number | undefined) { return value === undefined || value === null ? '—' : new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(value); }
 
@@ -39,26 +43,25 @@ export class BuildsComponent {
     this.replacing[role].set(false);
     this.text[role].set('');
     this.fieldError[role].set('');
-    this.importRevision[role]++;
-    (role === 'current' ? this.state.currentLoading : this.state.targetLoading).set(false);
+    this.state.cancelImport(role);
   }
 
   updateText(role: BuildRole, value: string) {
-    this.importRevision[role]++;
+    this.state.cancelImport(role);
     this.text[role].set(value);
-    (role === 'current' ? this.state.currentLoading : this.state.targetLoading).set(false);
   }
 
   importBuild(value: string, role: BuildRole) {
     const content = value.trim();
     if (!content) { this.fieldError[role].set('Paste a PoB code or XML before importing.'); return; }
     this.fieldError[role].set('');
-    const revision = ++this.importRevision[role];
-    (role === 'current' ? this.state.currentLoading : this.state.targetLoading).set(true);
+    const revision = this.state.nextImportRevision(role);
+    (role === 'current' ? this.state.currentImporting : this.state.targetImporting).set(true);
     const payload = content.startsWith('eN') || content.startsWith('eJ') ? { code: content } : { xml: content };
     this.api.importBuild(payload).subscribe({
       next: build => {
-        if (this.importRevision[role] !== revision) return;
+        if (!this.state.isCurrentImport(role, revision)) return;
+        (role === 'current' ? this.state.currentImporting : this.state.targetImporting).set(false);
         this.state.addBuild(build);
         this.state.resetRole(role);
         this.text[role].set('');
@@ -67,8 +70,8 @@ export class BuildsComponent {
         this.select(build, role);
       },
       error: error => {
-        if (this.importRevision[role] !== revision) return;
-        (role === 'current' ? this.state.currentLoading : this.state.targetLoading).set(false);
+        if (!this.state.isCurrentImport(role, revision)) return;
+        (role === 'current' ? this.state.currentImporting : this.state.targetImporting).set(false);
         this.fieldError[role].set(error.error?.error || 'Import failed. Check the PoB code or XML.');
       }
     });
@@ -77,21 +80,21 @@ export class BuildsComponent {
   file(event: Event, role: BuildRole) {
     const file = (event.target as HTMLInputElement).files?.[0];
     if (!file) return;
-    const revision = ++this.importRevision[role];
-    (role === 'current' ? this.state.currentLoading : this.state.targetLoading).set(false);
+    const revision = this.state.nextImportRevision(role);
+    (role === 'current' ? this.state.currentImporting : this.state.targetImporting).set(false);
     const reader = new FileReader();
     reader.onload = () => {
-      if (this.importRevision[role] !== revision) return;
+      if (!this.state.isCurrentImport(role, revision)) return;
       this.text[role].set(String(reader.result || ''));
     };
     reader.onerror = () => {
-      if (this.importRevision[role] === revision) this.fieldError[role].set('Could not read the XML file.');
+      if (this.state.isCurrentImport(role, revision)) this.fieldError[role].set('Could not read the XML file.');
     };
     reader.readAsText(file);
   }
 
   select(build: Build, role: BuildRole) {
-    this.importRevision[role]++;
+    this.state.cancelImport(role);
     const revision = this.state.nextRevision(role);
     this.fieldError[role].set('');
     (role === 'current' ? this.state.current : this.state.target).set(build);

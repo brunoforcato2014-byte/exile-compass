@@ -18,14 +18,17 @@ export class AppState {
   targetCalculation = signal<Calculation | null>(null);
   currentLoading = signal(false);
   targetLoading = signal(false);
+  currentImporting = signal(false);
+  targetImporting = signal(false);
   currentCalculating = signal(false);
   targetCalculating = signal(false);
-  loading = computed(() => this.currentLoading() || this.targetLoading() || this.currentCalculating() || this.targetCalculating());
+  loading = computed(() => this.currentLoading() || this.targetLoading() || this.currentImporting() || this.targetImporting() || this.currentCalculating() || this.targetCalculating());
   error = signal('');
   notice = signal('');
   notifications = signal<Notification[]>([]);
   hasBuilds = computed(() => this.builds().length > 0);
   contextRevision = signal({ current: 0, target: 0 });
+  importRevision = signal({ current: 0, target: 0 });
   private notificationId = 0;
 
   nextRevision(role: BuildRole) {
@@ -36,6 +39,21 @@ export class AppState {
 
   isCurrent(role: BuildRole, revision: number) {
     return this.contextRevision()[role] === revision;
+  }
+
+  nextImportRevision(role: BuildRole) {
+    const next = this.importRevision()[role] + 1;
+    this.importRevision.update(value => ({ ...value, [role]: next }));
+    return next;
+  }
+
+  isCurrentImport(role: BuildRole, revision: number) {
+    return this.importRevision()[role] === revision;
+  }
+
+  cancelImport(role: BuildRole) {
+    this.nextImportRevision(role);
+    (role === 'current' ? this.currentImporting : this.targetImporting).set(false);
   }
 
   resetRole(role: BuildRole) {

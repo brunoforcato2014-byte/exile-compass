@@ -41,8 +41,8 @@
               <h4>{{ selectedBuild.className || 'Unknown class' }} <span>{{ selectedBuild.ascendancy || '' }}</span></h4>
               <p>{{ selectedBuild.level ? 'Level ' + selectedBuild.level : 'Level unavailable' }}</p>
             </div>
-            <span class="status" [class.busy]="importing(role) || calculating(role)">
-              {{ importing(role) ? 'Loading variants' : calculating(role) ? 'Calculating' : calculation(role) ? 'Calculated' : 'Imported' }}
+            <span class="status" [class.busy]="loadingBuild(role) || calculating(role)">
+              {{ loadingBuild(role) ? 'Loading variants' : calculating(role) ? 'Calculating' : calculation(role) ? 'Calculated' : 'Imported' }}
             </span>
           </div>
           @if (calculation(role); as result) {

@@ -155,4 +155,86 @@ describe('BuildsComponent async state', () => {
     expect(state.currentSelection().itemSet).toBe('second');
     expect(state.currentCalculation()?.metrics['CombinedDPS']).toBe(2);
   });
+
+  it('ignores an old instance import success after a new instance starts importing', () => {
+    const newer = TestBed.runInInjectionContext(() => new BuildsComponent());
+    component.importBuild('<old />', 'current');
+    newer.importBuild('<new />', 'current');
+    imports[1].next({ id: 'new' });
+    imports[0].next({ id: 'old' });
+    expect(state.current()?.id).toBe('new');
+    expect(state.builds().map(build => build.id)).toEqual(['new']);
+    expect(state.currentImporting()).toBe(false);
+  });
+
+  it('ignores an old instance import error after a new instance starts importing', () => {
+    const newer = TestBed.runInInjectionContext(() => new BuildsComponent());
+    component.importBuild('<old />', 'target');
+    newer.importBuild('<new />', 'target');
+    imports[0].error({ error: { error: 'old failure' } });
+    expect(component.fieldError.target()).toBe('');
+    expect(state.targetImporting()).toBe(true);
+    imports[1].error({ error: { error: 'new failure' } });
+    expect(newer.fieldError.target()).toBe('new failure');
+    expect(state.targetImporting()).toBe(false);
+  });
+
+  it('invalidates a pending import when BuildsComponent is recreated', () => {
+    component.importBuild('<old />', 'current');
+    TestBed.runInInjectionContext(() => new BuildsComponent());
+    imports[0].next({ id: 'old' });
+    expect(state.current()).toBeNull();
+    expect(state.currentImporting()).toBe(false);
+    expect(state.builds()).toEqual([]);
+  });
+
+  it('ignores stale file read success and error across component instances', () => {
+    const originalReader = globalThis.FileReader;
+    const readers: FakeReader[] = [];
+    class FakeReader {
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      result: string | null = null;
+      constructor() { readers.push(this); }
+      readAsText() {}
+    }
+    globalThis.FileReader = FakeReader as unknown as typeof FileReader;
+    try {
+      const newer = TestBed.runInInjectionContext(() => new BuildsComponent());
+      const event = { target: { files: [new Blob(['<xml />'])] } } as unknown as Event;
+      component.file(event, 'current');
+      newer.file(event, 'current');
+      readers[1].result = '<new />';
+      readers[1].onload?.();
+      readers[0].result = '<old />';
+      readers[0].onload?.();
+      readers[0].onerror?.();
+      expect(newer.text.current()).toBe('<new />');
+      expect(component.text.current()).toBe('');
+      expect(component.fieldError.current()).toBe('');
+    } finally {
+      globalThis.FileReader = originalReader;
+    }
+  });
+
+  it('does not let import cancellation turn off an active build load', () => {
+    buildLoads['existing'] = new Subject<Build>();
+    component.select({ id: 'existing' }, 'current');
+    component.startReplace('current');
+    component.importBuild('<replacement />', 'current');
+    component.cancelReplace('current');
+    expect(state.currentLoading()).toBe(true);
+    expect(state.currentImporting()).toBe(false);
+  });
+
+  it('keeps build loading active when a replacement import fails', () => {
+    buildLoads['existing'] = new Subject<Build>();
+    component.select({ id: 'existing' }, 'target');
+    component.startReplace('target');
+    component.importBuild('<replacement />', 'target');
+    imports[0].error({ error: { error: 'Invalid XML' } });
+    expect(state.targetLoading()).toBe(true);
+    expect(state.targetImporting()).toBe(false);
+    expect(state.target()?.id).toBe('existing');
+  });
 });
