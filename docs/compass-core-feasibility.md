@@ -1,62 +1,86 @@
-# Sprint 03.2.1 — Compass Core Feasibility
+# Sprint 03.2.1 — Headless WASM Runtime
 
-## Resultado e escopo
+## Conclusão
 
-**Decisão: não substituir o executor Docker nesta sprint.** O reaproveitamento do pob-web é tecnicamente promissor, mas a API WASM publicada não expõe o estado de cálculo nem executa o adaptador `calculate-json.lua`. Não houve cálculo PoB client-side demonstrado. O harness em `experimental/compass-core` comprova somente download e compilação de um WASM em Web Worker; recusa pedidos de cálculo e não produz métricas falsas. Nenhuma equivalência, latência de cálculo, memória ou recuperação após falha foi medida no navegador.
+**Viabilidade funcional demonstrada em navegador.** Lua 5.2 compilado com Emscripten executou o `HeadlessWrapper.lua` e as fórmulas originais do PoB em um Web Worker. `simple.xml` retornou 636 métricas reais em JSON. A build B retornou 645. Uma sequência A–B–A, um custom mod e uma condição de combate funcionaram na mesma instância. A comparação por chave e valor numérico com o runner Docker teve **zero divergências** nos cinco casos, sem tolerâncias. O motor de produção e o frontend Angular não foram alterados.
 
-## Arquitetura investigada e versões
+Esta é uma prova de conceito local, ainda inadequada para distribuição: `compass.data` tem 385 MB, o PoB local contém um erro de sintaxe que precisou de patch controlado, e compatibilidade, memória e comportamento com outras builds ainda precisam de validação.
 
-| Dependência | Referência fixada para esta investigação | Papel |
-| --- | --- | --- |
-| [pob-web](https://github.com/atty303/pob-web/tree/083e2027888ed061a5ae944255e9932c2bae4033) | `083e2027888ed061a5ae944255e9932c2bae4033` | Driver C/Emscripten, Worker, ponte JS e empacotador |
-| Lua 5.2 do pob-web | submódulo `vendor/lua` em `afbf5f5b136e2a2d27db066dfac2fc3551618018` | Interpretador compilado em WASM |
-| luautf8 do pob-web | submódulo `vendor/luautf8` em `f36cc914ae9015cd3045987abadd83bbcfae98f0` | Biblioteca C de UTF-8 |
-| PoB local | manifest `2.69.0`; imagem `sha256:93d3e5046262a4bce3816ef1b7c87af5dbc930643a9b87aa4ffa3dbc87e9c4ec` | Fontes e dados da referência Docker; não há commit Git verificável no checkout local |
+## Fontes e toolchain fixadas
 
-O pob-web compila Lua 5.2 e uma ponte C no `packages/driver/CMakeLists.txt` com `-sENVIRONMENT=worker`, `-sWASMFS`, crescimento de memória e zlib. `packages/driver/src/js/worker.ts` baixa `driver.wasm`, instancia o módulo Emscripten, cria renderer e inicializa o PoB. `boot.lua` fornece compatibilidade com LuaJIT (`bit`, `loadstring`, `unpack`, `getfenv`/`setfenv`, `jit.opt`), carrega `Launch.lua` e importa build pelo fluxo da interface. A diferença de runtime ainda requer ensaio numérico: Lua 5.2 usa números double e `bit32`, enquanto o motor atual usa LuaJIT e seu módulo `bit`.
-
-O empacotador `packages/packer/src/pack.ts` cria `root.zip` de `src` e `runtime/lua`, incluindo `.lua`, `.json`, `.zip` e `.part*`. Imagens ficam fora do ZIP, no CDN. O broker e o filesystem WASM/JS fornecem arquivos sob demanda. O Worker usa Comlink/MessagePort e funções C exportadas como `load_build_from_code`, mas não exporta execução de Lua arbitrário, `loadBuildFromXML` nem `mainOutput`. O adaptador atual usa `HeadlessWrapper.lua`, injeta `combat`/`customMods`, chama `BuildOutput()` e serializa todos os números de `mainOutput`; portar esse caminho exige um entry point C/Lua específico e controlar estado entre builds. Nenhuma fórmula precisa ser traduzida para TypeScript.
-
-As alternativas examinadas foram: (1) reaproveitar o driver sem alteração, bloqueado pela ausência da API de métricas e pela inicialização visual; (2) adicionar entry point headless ao fork do driver e compilar com Emscripten, opção recomendada para um experimento futuro; (3) compilar o `HeadlessWrapper.lua` diretamente com Lua 5.2/WASM, que evita UI mas exige implementar a ponte de filesystem e funções nativas. `emcc` não está instalado neste ambiente; o clone raso do pob-web não contém os submódulos compilados nem artefatos `dist/release/driver.wasm`. Não foi executado um build WASM local.
-
-## Tamanhos observados
-
-Medição local na imagem Docker fixada acima, por `du -sb`, `find`/`wc -c` e `tar | gzip -9 | wc -c`. São tamanhos da referência Linux, **não** um bundle WASM distribuível. Diretórios se sobrepõem: não somar linhas de `src`, `Data` e Timeless.
-
-| Categoria | Bytes | Observação |
-| --- | ---: | --- |
-| Runtime WASM | não disponível | Ainda não compilado |
-| Código Lua de `src` | 205.764.486 | 403 arquivos, soma do conteúdo |
-| `runtime/lua` auxiliar | 343.279 | `du -sb` |
-| Dados do jogo (`src/Data`) | 217.967.768 | Inclui Timeless |
-| Timeless Jewels | 178.148.995 | Parte de `src/Data`; 44 arquivos na verificação anterior |
-| Adaptador atual | 1.536 | Não portado para WASM |
-| Todo `src` | 384.954.708 | 486 arquivos |
-| `src` + `runtime/lua`, gzip | 195.934.996 | Tar comprimido, aproximação de transferência, não HTTP Brotli |
-| Imagem Docker | 1.039.017.612 | Inclui base Linux, LuaJIT e outros layers |
-
-O `src/Data` fora de Timeless ocupa aproximadamente 39,8 MB. Os dados Timeless foram necessários para a equivalência da build B na Sprint 03.2; não há base para excluí-los. Uma distribuição viável precisaria separar pacotes por versão/jogo, manter os arquivos Timeless acessíveis sob demanda e usar cache persistente (Cache API ou OPFS/IndexedDB) com chave por hash de conteúdo. Isso ainda não foi implementado ou medido. O ZIP usado pelo pob-web e o CDN indicam um caminho de empacotamento, mas não estabelecem o tamanho transferido do Compass Core.
-
-## Prova de conceito e equivalência
-
-Abra `experimental/compass-core/index.html` por servidor HTTP local e informe uma URL WASM. O Worker mede bytes baixados e tempos de download/compilação, lista imports/exports e sinaliza explicitamente `calculationAvailable: false`. Ele não carrega XML, variantes ou dados PoB. Nenhum resultado do Docker é apresentado como resultado de navegador.
-
-| Cenário solicitado | Resultado client-side |
+| Componente | Identidade |
 | --- | --- |
-| `tests/fixtures/simple.xml` | Bloqueado antes do primeiro cálculo: falta API de avaliação no WASM |
-| `second-build-code.txt`, A–B–A, mods, combate, variantes | Não executados; dependem da primeira build |
-| Todas as métricas, `CombinedDPS` e `FullDPS` | Sem comparação client-side; nenhum valor numérico inventado |
+| [pob-web](https://github.com/atty303/pob-web/tree/083e2027888ed061a5ae944255e9932c2bae4033) | `083e2027888ed061a5ae944255e9932c2bae4033` |
+| `vendor/lua` do pob-web | `afbf5f5b136e2a2d27db066dfac2fc3551618018` |
+| `vendor/luautf8` do pob-web | `f36cc914ae9015cd3045987abadd83bbcfae98f0` |
+| Emscripten | `emscripten/emsdk:6.0.6`, digest `sha256:be96eff5810e42c632f3f8b795388a6b596e4fb21ec28b9e1fb1bc49bb3b1eef` |
+| PoB de referência | Imagem `sha256:93d3e5046262a4bce3816ef1b7c87af5dbc930643a9b87aa4ffa3dbc87e9c4ec`; manifest local `2.69.0`. O checkout local não tem commit Git verificável. |
 
-O runner Docker existente permanece referência. A Sprint 03.2 registrou equivalência de todas as 636 métricas da build A e 645 métricas da build B entre seus modos Linux e separou `CombinedDPS` de `FullDPS` na build B, mas esse resultado **não** valida WASM. A seleção de variantes já ocorre no backend antes de `calculate-json.lua`; precisará de caminho equivalente no módulo isolado. O risco principal de reutilizar uma instância é estado global Lua/cache entre A–B–A; reinicialização por build ou limpeza verificável deve ser testada antes de recomendar Worker persistente.
+Os artefatos e caches ficaram em `D:/Meu/compass-core-build`; o clone de pesquisa do pob-web ficou em `D:/Meu/pob-web-research`. O Git contém apenas fontes da ponte e scripts. Emscripten é usado por Docker **só para compilar**; o servidor de teste é `python -m http.server`, que serve arquivos estáticos e não executa Lua nem Docker.
 
-## Performance, navegadores e distribuição
+Comandos de reprodução a partir de `D:/Meu/exile-compass`:
 
-Download inicial, inicialização de PoB, primeiro cálculo, cálculos subsequentes, memória, responsividade e recuperação de falha: **não medidos** para Compass Core. A referência Docker anterior registrou 12–22 s com imagem de 991 MiB, mas não prediz desempenho no browser. O harness não comprova suporte a uma build PoB em Chrome, Edge, Firefox ou Safari. O pob-web usa Worker, WASMFS, OffscreenCanvas e WebGL2 para sua interface; um core sem GUI pode ter requisitos menores, a validar em cada navegador. [Emscripten documenta](https://emscripten.org/docs/porting/files/packaging_files.html) preload e arquivos virtuais; a estratégia de carregamento sob demanda precisa de protótipo e medição em rede real.
+```powershell
+git clone https://github.com/atty303/pob-web.git D:/Meu/pob-web-research
+git -C D:/Meu/pob-web-research checkout 083e2027888ed061a5ae944255e9932c2bae4033
+git -C D:/Meu/pob-web-research submodule update --init
+docker pull emscripten/emsdk:6.0.6
+New-Item -ItemType Directory -Force D:/Meu/compass-core-build | Out-Null
+docker create --name compass-core-source exile-compass-engine:linux
+docker cp compass-core-source:/pob D:/Meu/compass-core-build/pob
+docker rm compass-core-source
+powershell -NoProfile -File experimental/compass-core/build.ps1
+npx tsx experimental/compass-core/prepare-fixtures.mjs
+python -m http.server 8765 --directory D:/Meu
+```
 
-Hospedar WASM e dados estáticos na Cloudflare é plausível sem containers se o cálculo integral e o cache funcionarem no navegador. Ainda não é uma viabilidade comprovada: faltam build headless, integridade/versionamento de assets, medição de transferência e memória, compatibilidade entre navegadores e equivalência numérica. Não houve deploy.
+Abra `http://localhost:8765/exile-compass/experimental/compass-core/index.html`. Para diagnóstico sem navegador: `node experimental/compass-core/smoke.mjs`. Para comparação completa: `npx tsx experimental/compass-core/verify.mjs`. O script de build confere os commits do pob-web e dos submódulos. A imagem PoB precisa corresponder à identidade acima; a origem do checkout local não permite pin por commit.
 
-## Licenças e recomendação
+## Ponte e dados
 
-O pob-web declara licença MIT em `LICENSE`; o checkout PoB também contém `LICENSE.md` com permissões MIT. Ao redistribuir código, runtime e dados, incluir as respectivas notas de copyright e licenças, inclusive Lua e luautf8, e auditar dependências transitivas e assets antes de publicar. Esta branch não copia esses binários ou dados para Git.
+`headless.c` expõe apenas `compass_initialize`, `compass_calculate` e `compass_dispose`; não há API pública para avaliar código Lua arbitrário. `worker.js` traduz mensagens JavaScript para essas funções e executa chamadas em série. O C instancia Lua, registra `lua-utf8` do submódulo, muda o diretório virtual para `/pob/src`, carrega a compatibilidade LuaJIT/Lua 5.2 e inicializa o HeadlessWrapper. `calculate.lua` adapta o fluxo do `src/engine/calculate-json.lua`: decodifica o pedido JSON, carrega XML, aplica `combat` e `customMods`, executa `BuildOutput()` e serializa todos os números de `mainOutput`. O Worker mantém a VM entre cálculos; `dispose` fecha a VM. Seleção explícita de variantes ainda depende do XML selecionado pelo chamador e não foi adicionada à API experimental.
 
-**Recomendo uma continuação curta e condicionada:** criar um entry point headless no driver do pob-web, compilar com toolchain fixada, calcular `simple.xml` no navegador e comparar a lista completa de métricas com Docker. Se esse marco falhar ou exigir acoplar a interface inteira, encerrar a abordagem. Até lá, manter Docker como motor de produção.
+O pacote de filesystem inclui **todos** os arquivos de `src` e `runtime/lua` da imagem, inclusive Timeless Jewels. Durante a inicialização, os logs mostraram carga dos dados e sprites da árvore 3.30, processamento da árvore e bancos de uniques/rares. A build B provocou carga da árvore 3.29 e mensagens `Missing LUT: Lethal Pride` na execução de verificação. Apesar delas, as 645 métricas de B coincidiram com Docker; isso não prova que outras identidades Timeless estejam corretas. Arquivos foram empacotados integralmente nesta etapa; ainda não há carregamento sob demanda ou cache persistente.
+
+O arquivo PoB `Classes/CompareBuySimilar.lua:80` da imagem fixada contém `or tradeName)?.:lower()`, rejeitado por Lua 5.2 durante o startup. O build corrige **somente a cópia em D:** para `or tradeName):lower()` e exige SHA-256 original `bf8851961835b1c6f81ceee0221b09d958b6794ce00ba359a57d255ce25d2ffb`. A referência Docker usa a imagem original. Outra diferença exigiu as funções `bit`, `jit.opt`, `arg`, `unpack`, `loadstring`, `getfenv` e `setfenv` de compatibilidade; `lua-utf8` foi compilado em C. A pilha WASM de 4 MiB evitou acesso fora dos limites durante o processamento da árvore.
+
+## Artefatos e medições locais
+
+| Artefato | Bytes gerados | Função |
+| --- | ---: | --- |
+| `compass.wasm` | 366.529 | Lua 5.2, luautf8 e ponte C |
+| `compass.mjs` | 130.039 | Loader Emscripten |
+| `compass.data` | 385.009.152 | PoB `src`, `runtime/lua`, compatibilidade e adaptador |
+| Total | 385.505.720 | Sem HTTP compression |
+
+Medição em navegador local, uma execução no browser da aplicação: inicialização completa **9.571,3 ms**. Resource Timing do Worker registrou `.data` em **830,3 ms**, `decodedBodySize=385.009.152`, `transferSize=385.009.452` (servidor estático sem compressão); `.wasm` em **11,1 ms**, resposta 304 do cache, portanto `transferSize=300` não representa download inicial. A inicialização inclui download, preparação do filesystem e startup PoB. Memória do processo do navegador não foi medida. O Worker deixou a página responsiva durante o cálculo, mas não foi feito benchmark de interação.
+
+| Caso no navegador | Métricas | CombinedDPS | FullDPS | Cálculo |
+| --- | ---: | ---: | ---: | ---: |
+| A (`simple.xml`) | 636 | 939663.9933699 | 0 | 1.196,3 ms |
+| B (`second-build-code.txt` convertido em XML estático) | 645 | 155700202.20507 | 200843191.30666 | 8.035,8 ms |
+| A novamente | 636 | 939663.9933699 | 0 | 1.657,3 ms |
+| A + `+10 to maximum Life` | 636 | 939663.9933699 | 0 | 1.170,3 ms; `Life` 3565 → 3586 |
+| A + `conditionOnConsecratedGround=true` | 636 | 939663.9933699 | 0 | 1.534,6 ms; `LifeRegen` 176,6 → 399,4 |
+
+Tempos são amostras únicas em ambiente local, não medianas. O servidor Python registrou apenas GET de `index.html`, `worker.js`, `simple.xml`/`second.xml`, `compass.mjs`, `.data` e `.wasm`; não houve solicitação a `/api/calculations`. Nenhum backend calculou os resultados exibidos no navegador.
+
+## Equivalência
+
+`verify.mjs` executou os cinco pedidos sequenciais no mesmo WASM e invocou separadamente `runCalculation` em modo Docker `image-run`, sem cache. Comparou a união das chaves e cada valor com `!==`, sem tolerância:
+
+| Caso | WASM / Docker | Divergências |
+| --- | ---: | ---: |
+| A | 636 / 636 | 0 |
+| B | 645 / 645 | 0 |
+| A após B | 636 / 636 | 0 |
+| Custom mods | 636 / 636 | 0 |
+| Combate | 636 / 636 | 0 |
+
+O primeiro resultado integral no navegador foi conferido pelo resumo determinístico das 636 métricas (`FNV32=4176735881`, JSON ordenado com 15.726 caracteres), igual ao JSON do WASM em Node; este, por sua vez, coincidiu chave por chave com Docker. Os demais casos no navegador exibiram contagem e métricas principais; a comparação integral desses casos foi feita no mesmo artefato WASM em Node. A ordem A–B–A mostrou reutilização sem contaminação nas métricas observadas, mas não estabelece isolamento para todas as builds possíveis.
+
+## Limitações e decisão
+
+O protótipo usa um filesystem Emscripten pré-carregado de 385 MB. A distribuição por Cloudflare Pages/R2 é possível em princípio, porém requer reduzir transferência **sem excluir dados necessários**, separar recursos para carregamento sob demanda, criar cache versionado e medir memória em navegadores e dispositivos reais. Só o navegador local da aplicação foi testado; Chrome, Edge, Firefox e Safari externos não foram validados. Não houve deploy. A falha e recuperação após erro de cálculo ainda não foram testadas. A correção de sintaxe no PoB precisa ser resolvida no upstream ou mantida como patch rastreável. Os logs `Missing LUT` de B exigem investigação específica de Timeless antes de prometer equivalência geral.
+
+Recomendo continuar com um pacote de dados particionado e uma bateria mais ampla de builds, mantendo Docker como executor de produção até validar tamanho, memória, compatibilidade e Timeless. As notas de licença do pob-web, PoB, Lua e luautf8 foram preservadas em `experimental/compass-core/LICENSE.*`; uma distribuição futura também deve auditar as demais dependências e dados. Nenhum binário WASM nem dado PoB foi adicionado ao Git.

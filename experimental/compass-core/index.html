@@ -1,19 +1,65 @@
 <!doctype html>
 <html lang="pt-BR">
 <meta charset="utf-8">
-<title>Compass Core — experimento</title>
-<h1>Compass Core — harness experimental</h1>
-<p>Inspeção local de um artefato WASM em Web Worker. Este harness ainda não calcula métricas PoB.</p>
-<label>URL do WASM <input id="wasm" type="url" size="70" placeholder="/driver.wasm"></label>
-<button id="probe">Inspecionar runtime</button>
+<title>Compass Core — headless WASM</title>
+<h1>Compass Core — headless WASM</h1>
+<p>Execução local em Web Worker. O servidor HTTP entrega apenas arquivos estáticos.</p>
+<button id="initialize">Inicializar PoB</button>
+<button id="calculate">Calcular simple.xml</button>
+<button id="sequence">Executar A–B–A e variações</button>
+<button id="dispose">Descartar runtime</button>
 <pre id="output"></pre>
 <script type="module">
   const worker = new Worker('./worker.js', { type: 'module' });
   const output = document.querySelector('#output');
-  worker.onmessage = ({ data }) => { output.textContent = JSON.stringify(data, null, 2); };
+  let id = 0;
+  const pending = new Map();
+  function request(type, payload = {}) {
+    const current = ++id;
+    return new Promise(resolve => {
+      pending.set(current, resolve);
+      worker.postMessage({ id: current, type, ...payload });
+    });
+  }
+  worker.onmessage = ({ data }) => {
+    pending.get(data.id)?.(data);
+    pending.delete(data.id);
+  };
   worker.onerror = event => { output.textContent = `Erro no Worker: ${event.message}`; };
-  document.querySelector('#probe').onclick = () => {
-    output.textContent = 'Carregando...';
-    worker.postMessage({ type: 'probe', url: document.querySelector('#wasm').value });
+  document.querySelector('#initialize').onclick = async () => {
+    output.textContent = 'Inicializando...';
+    output.textContent = JSON.stringify(await request('initialize'), null, 2);
+  };
+  document.querySelector('#calculate').onclick = async () => {
+    output.textContent = 'Calculando simple.xml...';
+    const response = await fetch('/exile-compass/tests/fixtures/simple.xml');
+    output.textContent = JSON.stringify(await request('calculate', { request: { xml: await response.text(), name: 'simple.xml' } }), null, 2);
+  };
+  document.querySelector('#sequence').onclick = async () => {
+    output.textContent = 'Calculando A–B–A e variações...';
+    const [a, b] = await Promise.all([
+      fetch('/exile-compass/tests/fixtures/simple.xml').then(response => response.text()),
+      fetch('/compass-core-build/dist/second.xml').then(response => response.text()),
+    ]);
+    const cases = [
+      ['A', { xml: a }], ['B', { xml: b }], ['A2', { xml: a }],
+      ['mods', { xml: a, customMods: '+10 to maximum Life' }],
+      ['combat', { xml: a, combat: { conditionOnConsecratedGround: true } }],
+    ];
+    const summary = [];
+    for (const [name, input] of cases) {
+      const response = await request('calculate', { request: { ...input, name } });
+      if (!response.ok) { output.textContent = JSON.stringify({ summary, error: response.error }, null, 2); return; }
+      const metrics = response.result.metrics;
+      summary.push({ name, metricCount: Object.keys(metrics).length,
+        CombinedDPS: metrics.CombinedDPS, FullDPS: metrics.FullDPS,
+        Life: metrics.Life, LifeRegen: metrics.LifeRegen,
+        calculateMs: response.calculateMs, initializeMs: response.initializeMs,
+        assets: response.assets, reused: response.reused });
+      output.textContent = JSON.stringify(summary, null, 2);
+    }
+  };
+  document.querySelector('#dispose').onclick = async () => {
+    output.textContent = JSON.stringify(await request('dispose'), null, 2);
   };
 </script>
