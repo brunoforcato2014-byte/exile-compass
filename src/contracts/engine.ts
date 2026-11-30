@@ -1,3 +1,3 @@
 export type CalculationRequest = { xml:string; name?:string; customMods?:string; combat?:Record<string, unknown>; selections?:{itemSet?:string;skillSet?:string;passiveTree?:string;configSet?:string;config?:string}; };
-export type CalculationResult = { name:string; metrics:Record<string,number>; requestedMods:string; selection?:CalculationRequest['selections']; engine:{source:'path-of-building';version:string|null}; };
-
+export type CalculationTimings = { queueMs:number; variantMs:number; dockerStartupMs?:number; luaAndWrapperMs?:number; buildLoadMs?:number; calculationMs?:number; totalMs:number; cache?:'miss'|'hit'|'deduplicated'; note?:string };
+export type CalculationResult = { name:string; metrics:Record<string,number>; requestedMods:string; selection?:CalculationRequest['selections']; engine:{source:'path-of-building';version:string|null}; timings?:CalculationTimings };
