@@ -42,4 +42,4 @@ label { display: grid; gap: 7px; color: var(--muted); font-size: 12px; }
 .loading span { width:16px; height:16px; border:2px solid var(--border); border-top-color:var(--accent); border-radius:50%; animation:spin .8s linear infinite; }
 @keyframes spin { to { transform:rotate(360deg); } }
 .error-state { padding:16px; border:1px solid var(--negative); border-radius:var(--radius-sm); color:var(--negative); background:#2a1a1d; }
-@media (max-width: 700px) { .content { padding: 22px 16px calc(100px + env(safe-area-inset-bottom)); } .grid.two { grid-template-columns: 1fr; } .content .hero { align-items: flex-start; flex-direction: column; } .notification-stack { top: max(12px, env(safe-area-inset-top)); } }
+@media (max-width: 760px) { .content { padding: 22px 16px calc(100px + env(safe-area-inset-bottom)); } .grid.two { grid-template-columns: 1fr; } .content .hero { align-items: flex-start; flex-direction: column; } .notification-stack { top: max(12px, env(safe-area-inset-top)); } }

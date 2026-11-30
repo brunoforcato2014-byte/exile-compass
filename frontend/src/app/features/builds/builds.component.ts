@@ -19,6 +19,7 @@ export class BuildsComponent {
   readonly replacing = { current: signal(false), target: signal(false) };
   readonly text = { current: signal(''), target: signal('') };
   readonly fieldError = { current: signal(''), target: signal('') };
+  private importRevision: Record<BuildRole, number> = { current: 0, target: 0 };
 
   build(role: BuildRole) { return (role === 'current' ? this.state.current : this.state.target)(); }
   variants(role: BuildRole) { return (role === 'current' ? this.state.currentVariants : this.state.targetVariants)(); }
@@ -38,12 +39,12 @@ export class BuildsComponent {
     this.replacing[role].set(false);
     this.text[role].set('');
     this.fieldError[role].set('');
-    this.state.nextRevision(role);
+    this.importRevision[role]++;
     (role === 'current' ? this.state.currentLoading : this.state.targetLoading).set(false);
   }
 
   updateText(role: BuildRole, value: string) {
-    this.state.nextRevision(role);
+    this.importRevision[role]++;
     this.text[role].set(value);
     (role === 'current' ? this.state.currentLoading : this.state.targetLoading).set(false);
   }
@@ -52,12 +53,12 @@ export class BuildsComponent {
     const content = value.trim();
     if (!content) { this.fieldError[role].set('Paste a PoB code or XML before importing.'); return; }
     this.fieldError[role].set('');
-    const revision = this.state.nextRevision(role);
+    const revision = ++this.importRevision[role];
     (role === 'current' ? this.state.currentLoading : this.state.targetLoading).set(true);
     const payload = content.startsWith('eN') || content.startsWith('eJ') ? { code: content } : { xml: content };
     this.api.importBuild(payload).subscribe({
       next: build => {
-        if (!this.state.isCurrent(role, revision)) return;
+        if (this.importRevision[role] !== revision) return;
         this.state.addBuild(build);
         this.state.resetRole(role);
         this.text[role].set('');
@@ -66,7 +67,7 @@ export class BuildsComponent {
         this.select(build, role);
       },
       error: error => {
-        if (!this.state.isCurrent(role, revision)) return;
+        if (this.importRevision[role] !== revision) return;
         (role === 'current' ? this.state.currentLoading : this.state.targetLoading).set(false);
         this.fieldError[role].set(error.error?.error || 'Import failed. Check the PoB code or XML.');
       }
@@ -76,20 +77,21 @@ export class BuildsComponent {
   file(event: Event, role: BuildRole) {
     const file = (event.target as HTMLInputElement).files?.[0];
     if (!file) return;
-    const revision = this.state.nextRevision(role);
+    const revision = ++this.importRevision[role];
     (role === 'current' ? this.state.currentLoading : this.state.targetLoading).set(false);
     const reader = new FileReader();
     reader.onload = () => {
-      if (!this.state.isCurrent(role, revision)) return;
+      if (this.importRevision[role] !== revision) return;
       this.text[role].set(String(reader.result || ''));
     };
     reader.onerror = () => {
-      if (this.state.isCurrent(role, revision)) this.fieldError[role].set('Could not read the XML file.');
+      if (this.importRevision[role] === revision) this.fieldError[role].set('Could not read the XML file.');
     };
     reader.readAsText(file);
   }
 
   select(build: Build, role: BuildRole) {
+    this.importRevision[role]++;
     const revision = this.state.nextRevision(role);
     this.fieldError[role].set('');
     (role === 'current' ? this.state.current : this.state.target).set(build);

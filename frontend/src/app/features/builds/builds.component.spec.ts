@@ -61,7 +61,69 @@ describe('BuildsComponent async state', () => {
     component.calculate('current');
     component.calculate('current');
     calculations[0].error({ error: { error: 'old failure' } });
-    expect(state.error()).toBe('');
+    expect(component.fieldError.current()).toBe('');
+    expect(state.currentCalculating()).toBe(true);
+  });
+
+  it('keeps an active calculation valid when replacement is cancelled', () => {
+    state.current.set({ id: 'existing', rawXml: '<xml />' });
+    component.calculate('current');
+    component.startReplace('current');
+    component.cancelReplace('current');
+    calculations[0].next({ metrics: { CombinedDPS: 50 } });
+    expect(state.currentCalculation()?.metrics['CombinedDPS']).toBe(50);
+    expect(state.currentCalculating()).toBe(false);
+  });
+
+  it('keeps an active calculation valid while editing replacement text', () => {
+    state.current.set({ id: 'existing', rawXml: '<xml />' });
+    component.calculate('current');
+    component.startReplace('current');
+    component.updateText('current', '<replacement />');
+    calculations[0].next({ metrics: { TotalEHP: 70 } });
+    expect(state.currentCalculation()?.metrics['TotalEHP']).toBe(70);
+    expect(state.currentCalculating()).toBe(false);
+  });
+
+  it('preserves the existing build and calculation when replacement import fails', () => {
+    const existing = { id: 'existing', rawXml: '<xml />' };
+    const result = { metrics: { CombinedDPS: 80 } };
+    state.current.set(existing);
+    state.currentCalculation.set(result);
+    component.startReplace('current');
+    component.importBuild('<replacement />', 'current');
+    imports[0].error({ error: { error: 'Invalid XML' } });
+    expect(state.current()).toBe(existing);
+    expect(state.currentCalculation()).toBe(result);
+    expect(state.currentLoading()).toBe(false);
+    expect(component.fieldError.current()).toBe('Invalid XML');
+  });
+
+  it('ignores an old calculation after replacement succeeds', () => {
+    state.current.set({ id: 'existing', rawXml: '<xml />' });
+    component.calculate('current');
+    component.startReplace('current');
+    component.importBuild('<replacement />', 'current');
+    imports[0].next({ id: 'replacement' });
+    calculations[0].next({ metrics: { CombinedDPS: 999 } });
+    expect(state.current()?.id).toBe('replacement');
+    expect(state.currentCalculation()).toBeNull();
+    expect(state.currentCalculating()).toBe(true);
+    calculations[1].next({ metrics: { CombinedDPS: 100 } });
+    expect(state.currentCalculation()?.metrics['CombinedDPS']).toBe(100);
+  });
+
+  it('keeps target independent while current replacement is edited and cancelled', () => {
+    state.current.set({ id: 'current', rawXml: '<xml />' });
+    state.target.set({ id: 'target', rawXml: '<xml />' });
+    component.calculate('current');
+    component.calculate('target');
+    component.startReplace('current');
+    component.updateText('current', '<replacement />');
+    component.cancelReplace('current');
+    calculations[1].next({ metrics: { CombinedDPS: 123 } });
+    expect(state.targetCalculation()?.metrics['CombinedDPS']).toBe(123);
+    expect(state.targetCalculating()).toBe(false);
     expect(state.currentCalculating()).toBe(true);
   });
 
