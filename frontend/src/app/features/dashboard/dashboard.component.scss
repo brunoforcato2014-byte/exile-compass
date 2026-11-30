@@ -8,10 +8,9 @@
 .empty-state p { max-width:430px; line-height:1.6; }
 .metrics-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; }
 .metric-groups { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin-top:14px; }
-.metric-group { padding:18px; }
 .metric-group h3 { margin:0 0 14px; font-size:13px; color:var(--muted); text-transform:uppercase; letter-spacing:.1em; }
 .metric-row { display:flex; justify-content:space-between; gap:10px; padding:11px 0; border-top:1px solid var(--border); font-size:13px; }
 .metric-row span { color:var(--muted); } .metric-row strong { color:var(--text); }
-.unavailable { padding:28px; } .unavailable p { margin-top:8px; }
+.unavailable p { margin-top:8px; }
 @media(max-width:1050px){.metrics-grid{grid-template-columns:repeat(2,minmax(0,1fr));}.metric-groups{grid-template-columns:repeat(2,minmax(0,1fr));}}
 @media(max-width:700px){.dashboard .hero{align-items:stretch; flex-direction:column;}.dashboard .hero .gold{align-self:flex-start;}.metrics-grid,.metric-groups{grid-template-columns:1fr;}.empty-state{min-height:300px;}}

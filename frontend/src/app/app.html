@@ -1,1 +1,51 @@
-<div class="shell"><aside><a routerLink="/dashboard" class="brand"><span class="brand-mark"><lucide-icon [img]="icons.Compass" [size]="17" /></span><span>EXILE <b>COMPASS</b></span></a><div class="sidebar-label eyebrow">Path of Exile / Analysis</div><nav>@for (item of nav; track item[0]) {<a [routerLink]="'/' + item[0]" routerLinkActive="active"><lucide-icon [img]="item[2]" [size]="17" /><span>{{item[1]}}</span></a>}</nav><div class="engine"><span class="health-dot" [class.online]="health()==='online'" [class.offline]="health()==='offline'"></span><span>Backend <b>{{health()==='online'?'available':health()==='offline'?'unavailable':'checking'}}</b></span></div></aside><main><header class="topbar"><div><div class="eyebrow">Session / Live</div><h1>Exile Compass</h1></div><div class="pills"><span>CURRENT <b>{{state.current()?.className || 'Not imported'}}</b></span><span>TARGET <b>{{state.target()?.className || 'Not imported'}}</b></span></div></header>@if(state.error()){<div class="toast error">{{state.error()}}</div>}@if(state.notice()){<div class="toast">{{state.notice()}}</div>}<router-outlet /></main></div><nav class="bottom-nav">@for (item of nav.slice(0,5); track item[0]) {<a [routerLink]="'/' + item[0]" routerLinkActive="active"><lucide-icon [img]="item[2]" [size]="18" /><span>{{item[1]}}</span></a>}</nav>
+<div class="shell">
+  <aside [class.collapsed]="collapsed()">
+    <a routerLink="/dashboard" class="brand" aria-label="Exile Compass overview">
+      <span class="brand-mark"><lucide-icon [img]="icons.Compass" [size]="17" /></span>
+      <span class="brand-text">EXILE <b>COMPASS</b></span>
+    </a>
+    <button class="sidebar-toggle" type="button" [attr.aria-label]="collapsed() ? 'Expand sidebar' : 'Collapse sidebar'" (click)="collapsed.set(!collapsed())">
+      <lucide-icon [img]="collapsed() ? icons.PanelLeftOpen : icons.PanelLeftClose" [size]="17" />
+    </button>
+    <div class="sidebar-label eyebrow">Path of Exile / Analysis</div>
+    <nav class="sidebar-nav" aria-label="Main navigation">
+      @for (item of nav; track item[0]) {
+        <a [routerLink]="'/' + item[0]" routerLinkActive="active" [attr.aria-label]="item[1]" [title]="collapsed() ? item[1] : ''">
+          <lucide-icon [img]="item[2]" [size]="17" /><span class="nav-label">{{ item[1] }}</span>
+        </a>
+      }
+    </nav>
+    <div class="engine" [attr.aria-label]="'Backend ' + health()">
+      <span class="health-dot" [class.online]="health()==='online'" [class.offline]="health()==='offline'"></span>
+      <span class="engine-label">Backend <b>{{ health()==='online' ? 'available' : health()==='offline' ? 'unavailable' : 'checking' }}</b></span>
+    </div>
+  </aside>
+  <main>
+    <header class="topbar">
+      <div><div class="eyebrow">Session / Live</div><h1>Exile Compass</h1></div>
+      <div class="pills"><span>CURRENT <b>{{ state.current()?.className || 'Not imported' }}</b></span><span>TARGET <b>{{ state.target()?.className || 'Not imported' }}</b></span></div>
+    </header>
+    <router-outlet />
+  </main>
+</div>
+<div class="notification-stack" aria-live="polite">
+  @for (notification of state.notifications(); track notification.id) {
+    <div class="notification" [class.error]="notification.kind === 'error'" role="status">
+      <span>{{ notification.message }}</span>
+      <button type="button" [attr.aria-label]="'Dismiss notification: ' + notification.message" (click)="state.dismissNotification(notification.id)"><lucide-icon [img]="icons.X" [size]="16" /></button>
+    </div>
+  }
+</div>
+@if (moreOpen()) {
+  <nav class="more-menu" aria-label="More navigation">
+    @for (item of nav.slice(4); track item[0]) {
+      <a [routerLink]="'/' + item[0]" routerLinkActive="active" (click)="moreOpen.set(false)"><lucide-icon [img]="item[2]" [size]="17" />{{ item[1] }}</a>
+    }
+  </nav>
+}
+<nav class="bottom-nav" aria-label="Mobile navigation">
+  @for (item of nav.slice(0,4); track item[0]) {
+    <a [routerLink]="'/' + item[0]" routerLinkActive="active" (click)="moreOpen.set(false)"><lucide-icon [img]="item[2]" [size]="18" /><span>{{ item[1] }}</span></a>
+  }
+  <button type="button" [attr.aria-expanded]="moreOpen()" aria-label="More navigation" (click)="moreOpen.set(!moreOpen())"><lucide-icon [img]="icons.MoreHorizontal" [size]="18" /><span>More</span></button>
+</nav>

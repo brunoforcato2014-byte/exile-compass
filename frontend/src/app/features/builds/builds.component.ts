@@ -1,22 +1,171 @@
-import { Component, inject } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { AppState } from '../../core/app-state.service';
 import { ApiService } from '../../core/api.service';
+import { AppState, BuildRole, VariantLists } from '../../core/app-state.service';
 import { Build, VariantSelection } from '../../core/models';
 
-@Component({standalone:true, imports:[CommonModule,FormsModule], template: `
-<section class="content"><div class="hero"><div><span class="eyebrow">IMPORT BUILDS</span><h2>Bring your PoB exports</h2><p>Paste XML, paste an eNr export code, or upload XML.</p></div></div>
-<div class="grid two"><article class="card import"><h3>Current build</h3><textarea [(ngModel)]="currentText" placeholder="XML or PoB code eNr…"></textarea><input type="file" accept=".xml" (change)="file($event,'current')"><button class="gold" [disabled]="state.currentLoading()" (click)="importBuild(currentText,'current')">{{state.currentLoading()?'Importing…':'Import current'}}</button></article>
-<article class="card import"><h3>Target build</h3><textarea [(ngModel)]="targetText" placeholder="XML or PoB code eNr…"></textarea><input type="file" accept=".xml" (change)="file($event,'target')"><button class="gold" [disabled]="state.targetLoading()" (click)="importBuild(targetText,'target')">{{state.targetLoading()?'Importing…':'Import target'}}</button></article></div>
-@if(state.hasBuilds()){<div class="card"><span class="eyebrow">IMPORTED BUILDS</span>@for(b of state.builds();track b.id){<div class="build-row"><div><strong>{{b.className||'Unknown'}} / {{b.ascendancy||'—'}}</strong><small>Level {{b.level||'—'}} · {{b.id.slice(0,8)}}</small></div><button (click)="select(b,'current')">{{state.current()?.id===b.id?'Current selected':'Set current'}}</button><button (click)="select(b,'target')">{{state.target()?.id===b.id?'Target selected':'Set target'}}</button></div>}</div>}
-@for(role of roles;track role){@if((role==='current'?state.currentSelection():state.targetSelection());as s){<div class="card variant-card"><h3>{{role==='current'?'Current build':'Target build'}} variants</h3><label>Item Set <select [(ngModel)]="s.itemSet" (ngModelChange)="variantChanged(role)">@for(x of (role==='current'?state.currentVariants():state.targetVariants())?.itemSets||[];track x.id){<option [value]="x.id">{{x.name||x.id}}</option>}</select></label><label>Skill Set <select [(ngModel)]="s.skillSet" (ngModelChange)="variantChanged(role)">@for(x of (role==='current'?state.currentVariants():state.targetVariants())?.skillSets||[];track x.id){<option [value]="x.id">{{x.name||x.id}}</option>}</select></label><label>Passive Tree Spec <select [(ngModel)]="s.passiveTree" (ngModelChange)="variantChanged(role)">@for(x of (role==='current'?state.currentVariants():state.targetVariants())?.passiveTreeSpecs||[];track x.id){<option [value]="x.id">{{x.name||x.id}}</option>}</select></label><label>Config Set <select [(ngModel)]="s.configSet" (ngModelChange)="variantChanged(role)">@for(x of (role==='current'?state.currentVariants():state.targetVariants())?.configSets||[];track x.id){<option [value]="x.id">{{x.name||x.id}}</option>}</select></label>@if((role==='current'&&state.currentCalculating())||(role==='target'&&state.targetCalculating())){<small class="muted">Calculating selected variants…</small>}</div>}}
-</section>`})
-export class BuildsComponent { state=inject(AppState); api=inject(ApiService); currentText=''; targetText=''; roles:('current'|'target')[]=['current','target'];
- importBuild(value:string,role:'current'|'target'){const content=value.trim();if(!content){this.state.setError('Cole XML ou código PoB.');return}role==='current'?this.state.currentLoading.set(true):this.state.targetLoading.set(true);const payload=content.startsWith('eN')||content.startsWith('eJ')?{code:content}:{xml:content};this.api.importBuild(payload).subscribe({next:b=>{this.state.addBuild(b);this.select(b,role);this.state.notice.set('Build importada');role==='current'?this.state.currentLoading.set(false):this.state.targetLoading.set(false)},error:e=>{role==='current'?this.state.currentLoading.set(false):this.state.targetLoading.set(false);this.state.setError(e.error?.error||'Falha na importação')}})}
- file(event:Event,role:'current'|'target'){const file=(event.target as HTMLInputElement).files?.[0];if(file){const reader=new FileReader();reader.onload=()=>this.importBuild(String(reader.result||''),role);reader.readAsText(file)}}
- select(b:Build,role:'current'|'target'){const target=role==='current'?this.state.current:this.state.target;target.set(b);this.state.invalidateDerived(role);role==='current'?this.state.currentVariants.set(null):this.state.targetVariants.set(null);role==='current'?this.state.currentSelection.set({}):this.state.targetSelection.set({});const request=this.state.nextRevision(role);this.api.getBuild(b.id).subscribe({next:full=>{if(request!==this.state.contextRevision()[role])return;target.set(full);this.api.variants(b.id).subscribe({next:v=>{if(request!==this.state.contextRevision()[role])return;role==='current'?this.state.currentVariants.set(v):this.state.targetVariants.set(v);const selected={itemSet:full.selection?.itemSet||v.itemSets?.find((x:any)=>x.id===full.selection?.itemSet)?.id,skillSet:full.selection?.skillSet||v.skillSets?.find((x:any)=>x.id===full.selection?.skillSet)?.id,passiveTree:full.selection?.passiveTree||v.passiveTreeSpecs?.find((x:any)=>x.id===full.selection?.passiveTree)?.id,configSet:full.selection?.configSet||v.configSets?.find((x:any)=>x.id===full.selection?.configSet)?.id};this.setSelection(role,selected);},error:e=>this.state.setError(e.error?.error||'Falha ao carregar variantes')})},error:e=>this.state.setError(e.error?.error||'Falha ao carregar build')})}
- setSelection(role:'current'|'target',value:VariantSelection){if(role==='current')this.state.currentSelection.set({...value});else this.state.targetSelection.set({...value});this.state.invalidateDerived(role);this.calculate(role)}
- variantChanged(role:'current'|'target'){const value=role==='current'?this.state.currentSelection():this.state.targetSelection();if(!value)return;this.state.invalidateDerived(role);this.setSelection(role,{...value})}
- calculate(role:'current'|'target'){const build=role==='current'?this.state.current():this.state.target();const value=role==='current'?this.state.currentSelection():this.state.targetSelection();if(!build)return;const request=this.state.nextRevision(role);role==='current'?this.state.currentCalculating.set(true):this.state.targetCalculating.set(true);this.api.calculate(build,value).subscribe({next:calc=>{if(request!==this.state.contextRevision()[role])return;if(role==='current')this.state.currentCalculation.set(calc);else this.state.targetCalculation.set(calc);role==='current'?this.state.currentCalculating.set(false):this.state.targetCalculating.set(false)},error:e=>{if(request===this.state.contextRevision()[role]){role==='current'?this.state.currentCalculating.set(false):this.state.targetCalculating.set(false);this.state.setError(e.error?.error||'Falha ao calcular variante')}}})}
+type VariantKey = keyof VariantSelection;
+
+@Component({
+  selector: 'app-builds',
+  imports: [FormsModule],
+  templateUrl: './builds.component.html',
+  styleUrl: './builds.component.scss'
+})
+export class BuildsComponent {
+  state = inject(AppState);
+  private api = inject(ApiService);
+  readonly roles: BuildRole[] = ['current', 'target'];
+  readonly replacing = { current: signal(false), target: signal(false) };
+  readonly text = { current: signal(''), target: signal('') };
+  readonly fieldError = { current: signal(''), target: signal('') };
+
+  constructor() {
+    for (const role of this.roles) this.state.cancelImport(role);
+  }
+
+  build(role: BuildRole) { return (role === 'current' ? this.state.current : this.state.target)(); }
+  variants(role: BuildRole) { return (role === 'current' ? this.state.currentVariants : this.state.targetVariants)(); }
+  selection(role: BuildRole) { return (role === 'current' ? this.state.currentSelection : this.state.targetSelection)(); }
+  calculation(role: BuildRole) { return (role === 'current' ? this.state.currentCalculation : this.state.targetCalculation)(); }
+  importing(role: BuildRole) { return (role === 'current' ? this.state.currentImporting : this.state.targetImporting)(); }
+  loadingBuild(role: BuildRole) { return (role === 'current' ? this.state.currentLoading : this.state.targetLoading)(); }
+  calculating(role: BuildRole) { return (role === 'current' ? this.state.currentCalculating : this.state.targetCalculating)(); }
+  format(value: number | undefined) { return value === undefined || value === null ? '—' : new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(value); }
+
+  startReplace(role: BuildRole) {
+    this.replacing[role].set(true);
+    this.text[role].set('');
+    this.fieldError[role].set('');
+  }
+
+  cancelReplace(role: BuildRole) {
+    this.replacing[role].set(false);
+    this.text[role].set('');
+    this.fieldError[role].set('');
+    this.state.cancelImport(role);
+  }
+
+  updateText(role: BuildRole, value: string) {
+    this.state.cancelImport(role);
+    this.text[role].set(value);
+  }
+
+  importBuild(value: string, role: BuildRole) {
+    const content = value.trim();
+    if (!content) { this.fieldError[role].set('Paste a PoB code or XML before importing.'); return; }
+    this.fieldError[role].set('');
+    const revision = this.state.nextImportRevision(role);
+    (role === 'current' ? this.state.currentImporting : this.state.targetImporting).set(true);
+    const payload = content.startsWith('eN') || content.startsWith('eJ') ? { code: content } : { xml: content };
+    this.api.importBuild(payload).subscribe({
+      next: build => {
+        if (!this.state.isCurrentImport(role, revision)) return;
+        (role === 'current' ? this.state.currentImporting : this.state.targetImporting).set(false);
+        this.state.addBuild(build);
+        this.state.resetRole(role);
+        this.text[role].set('');
+        this.replacing[role].set(false);
+        this.state.notify('Build imported');
+        this.select(build, role);
+      },
+      error: error => {
+        if (!this.state.isCurrentImport(role, revision)) return;
+        (role === 'current' ? this.state.currentImporting : this.state.targetImporting).set(false);
+        this.fieldError[role].set(error.error?.error || 'Import failed. Check the PoB code or XML.');
+      }
+    });
+  }
+
+  file(event: Event, role: BuildRole) {
+    const file = (event.target as HTMLInputElement).files?.[0];
+    if (!file) return;
+    const revision = this.state.nextImportRevision(role);
+    (role === 'current' ? this.state.currentImporting : this.state.targetImporting).set(false);
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (!this.state.isCurrentImport(role, revision)) return;
+      this.text[role].set(String(reader.result || ''));
+    };
+    reader.onerror = () => {
+      if (this.state.isCurrentImport(role, revision)) this.fieldError[role].set('Could not read the XML file.');
+    };
+    reader.readAsText(file);
+  }
+
+  select(build: Build, role: BuildRole) {
+    this.state.cancelImport(role);
+    const revision = this.state.nextRevision(role);
+    this.fieldError[role].set('');
+    (role === 'current' ? this.state.current : this.state.target).set(build);
+    (role === 'current' ? this.state.currentVariants : this.state.targetVariants).set(null);
+    (role === 'current' ? this.state.currentSelection : this.state.targetSelection).set({});
+    (role === 'current' ? this.state.currentCalculation : this.state.targetCalculation).set(null);
+    (role === 'current' ? this.state.currentLoading : this.state.targetLoading).set(true);
+    (role === 'current' ? this.state.currentCalculating : this.state.targetCalculating).set(false);
+    this.replacing[role].set(false);
+    this.api.getBuild(build.id).subscribe({
+      next: full => {
+        if (!this.state.isCurrent(role, revision)) return;
+        (role === 'current' ? this.state.current : this.state.target).set(full);
+        this.api.variants(build.id).subscribe({
+          next: variants => {
+            if (!this.state.isCurrent(role, revision)) return;
+            (role === 'current' ? this.state.currentVariants : this.state.targetVariants).set(variants);
+            (role === 'current' ? this.state.currentLoading : this.state.targetLoading).set(false);
+            this.setSelection(role, this.initialSelection(full.selection, variants));
+          },
+          error: error => this.failLoad(role, revision, error, 'Failed to load variants')
+        });
+      },
+      error: error => this.failLoad(role, revision, error, 'Failed to load build')
+    });
+  }
+
+  private initialSelection(selection: VariantSelection | undefined, variants: VariantLists): VariantSelection {
+    const valid = (key: VariantKey, list: any[]) => list?.some(item => String(item.id) === selection?.[key]) ? selection?.[key] : undefined;
+    return {
+      itemSet: valid('itemSet', variants.itemSets),
+      skillSet: valid('skillSet', variants.skillSets),
+      passiveTree: valid('passiveTree', variants.passiveTreeSpecs),
+      configSet: valid('configSet', variants.configSets)
+    };
+  }
+
+  private failLoad(role: BuildRole, revision: number, error: any, fallback: string) {
+    if (!this.state.isCurrent(role, revision)) return;
+    (role === 'current' ? this.state.currentLoading : this.state.targetLoading).set(false);
+    this.fieldError[role].set(error.error?.error || fallback);
+  }
+
+  variantChanged(role: BuildRole, key: VariantKey, value: string) {
+    const selection = { ...this.selection(role), [key]: value || undefined };
+    (role === 'current' ? this.state.currentSelection : this.state.targetSelection).set(selection);
+    this.calculate(role);
+  }
+
+  private setSelection(role: BuildRole, selection: VariantSelection) {
+    (role === 'current' ? this.state.currentSelection : this.state.targetSelection).set({ ...selection });
+    this.calculate(role);
+  }
+
+  calculate(role: BuildRole) {
+    const build = this.build(role);
+    if (!build) return;
+    const revision = this.state.nextRevision(role);
+    (role === 'current' ? this.state.currentCalculation : this.state.targetCalculation).set(null);
+    (role === 'current' ? this.state.currentCalculating : this.state.targetCalculating).set(true);
+    this.api.calculate(build, this.selection(role)).subscribe({
+      next: result => {
+        if (!this.state.isCurrent(role, revision)) return;
+        (role === 'current' ? this.state.currentCalculation : this.state.targetCalculation).set(result);
+        (role === 'current' ? this.state.currentCalculating : this.state.targetCalculating).set(false);
+      },
+      error: error => {
+        if (!this.state.isCurrent(role, revision)) return;
+        (role === 'current' ? this.state.currentCalculating : this.state.targetCalculating).set(false);
+        this.fieldError[role].set(error.error?.error || 'Calculation failed');
+      }
+    });
+  }
 }
