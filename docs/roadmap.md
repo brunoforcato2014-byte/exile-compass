@@ -1,0 +1,26 @@
+# Exile Compass — roadmap
+
+Estados em 30/11/2026. “Concluída” indica a entrega já integrada ou implementada; “em validação” indica implementação existente com critérios de aceite pendentes; “planejada” indica etapa futura. As etapas não precisam ocorrer estritamente na ordem numérica quando já houver trabalho parcial.
+
+| Sprint | Estado | Objetivo resumido |
+| --- | --- | --- |
+| 01: Importação e variantes | Concluída | Importar códigos/XML do PoB e preservar conjuntos e seleções. |
+| 02: Design System | Concluída | Definir identidade visual e componentes de interface. |
+| 02.1: Build Manager | Concluída | Gerenciar builds e suas variantes na interface. |
+| 03.1: Engine Performance | Concluída | Implementar cache, deduplicação, limites e instrumentação do motor. |
+| 03.1.1: Build Confirmation | Concluída | Exigir confirmação antes de calcular uma build importada. |
+| 03.2: Linux Filesystem Performance | Concluída na branch | Incorporar PoB à imagem Linux e comprovar equivalência e desempenho; aguarda revisão e integração. |
+| 03.3: Persistent PoB Worker | Condicional | Avaliar processo LuaJIT persistente apenas se a 03.2 mostrar ganho necessário e isolamento viável. |
+| 03.4: Game Identity & Visual Assets | Planejada | Organizar identidade do jogo e recursos visuais. |
+| 03.5: Build Comparison | Parcial | Ampliar a comparação estrutural e calculada já existente. |
+| 03.6: Passive Tree Viewer | Planejada | Exibir árvore passiva e alocações da build. |
+| 03.7: Passive Tree Comparison | Planejada | Destacar diferenças entre árvores passivas. |
+| 04: Upgrade Simulator | Parcial | Evoluir a simulação de equipamentos já implementada. |
+| 04.1: Passive Tree Simulator | Planejada | Simular alterações de pontos e nós passivos. |
+| 05: Recommendation Engine | Parcial | Evoluir recomendações calculadas, pontuação e limites já existentes. |
+| 06: Cloudflare Deployment & Persistence | Planejada | Implantar serviços e persistir dados. |
+| 07: Trade Integration | Planejada | Integrar preços e disponibilidade do mercado. |
+| 08: Budget Optimizer | Planejada | Otimizar upgrades sob orçamento. |
+| 09: Progression History | Planejada | Registrar e comparar evolução da build. |
+| 10: Boss Readiness | Planejada | Avaliar preparo para encontros específicos. |
+| 11: Passive Tree Optimizer | Planejada | Recomendar redistribuição de pontos passivos. |

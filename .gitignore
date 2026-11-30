@@ -6,3 +6,4 @@ coverage/
 .env
 .env.*
 !.env.example
+benchmark-linux-runtime-results.json
