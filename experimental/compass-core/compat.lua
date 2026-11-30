@@ -21,3 +21,21 @@ setfenv = function(f, t) local i = env_index(f); if i then debug.setupvalue(f, i
 jit = { opt = { start = function() end, stop = function() end } }
 arg = {}
 package.path = package.path .. ';/pob/runtime/lua/?.lua;/pob/runtime/lua/?/init.lua'
+-- Record filesystem/module reads for development measurements.
+fileAccesses = {}
+local function record(kind, path)
+  fileAccesses[kind .. ':' .. tostring(path)] = true
+end
+local originalOpen, originalLoadfile, originalRequire = io.open, loadfile, require
+io.open = function(path, mode)
+  if not mode or mode:find('r', 1, true) then record('open', path) end
+  return originalOpen(path, mode)
+end
+loadfile = function(path, ...)
+  record('loadfile', path)
+  return originalLoadfile(path, ...)
+end
+require = function(name)
+  record('require', name)
+  return originalRequire(name)
+end

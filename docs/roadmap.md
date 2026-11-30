@@ -10,8 +10,10 @@ Estados em 30/11/2026. “Concluída” indica a entrega já integrada ou implem
 | 03.1: Engine Performance | Concluída | Implementar cache, deduplicação, limites e instrumentação do motor. |
 | 03.1.1: Build Confirmation | Concluída | Exigir confirmação antes de calcular uma build importada. |
 | 03.2: Linux Filesystem Performance | Concluída e integrada | Incorporar PoB à imagem Linux e comprovar equivalência e desempenho. |
-| 03.2.1: Compass Core Feasibility | Prova de conceito funcional na branch | Lua WASM headless calcula A–B–A, mods e combate no navegador com equivalência ao Docker; distribuição ainda depende de otimização e validação. Ver `compass-core-feasibility.md`. |
-| 03.3: Persistent PoB Worker | Condicional | Avaliar processo LuaJIT persistente apenas se a 03.2 mostrar ganho necessário e isolamento viável. |
+| 03.2.1: Compass Core Feasibility | Prova de conceito funcional na branch | Lua WASM headless calcula A–B–A, mods e combate no navegador com equivalência ao Docker. Ver `compass-core-feasibility.md`. |
+| 03.2.2: Compass Core Optimization | Em validação na branch | Particionar dados, verificar integridade, persistir cache, recuperar falhas e comparar métricas no navegador. Ver `compass-core-optimization.md`. |
+| 03.2.3: Compass Core Angular Integration | Planejada | Integrar o runtime client-side ao frontend após validar distribuição e equivalência. |
+| 03.3: Persistent Docker Worker | Suspensa | Retomar apenas se a arquitetura client-side não atender aos critérios de produção. |
 | 03.4: Game Identity & Visual Assets | Planejada | Organizar identidade do jogo e recursos visuais. |
 | 03.5: Build Comparison | Parcial | Ampliar a comparação estrutural e calculada já existente. |
 | 03.6: Passive Tree Viewer | Planejada | Exibir árvore passiva e alocações da build. |

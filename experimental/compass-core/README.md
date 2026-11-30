@@ -20,6 +20,19 @@ npx tsx experimental/compass-core/prepare-fixtures.mjs
 python -m http.server 8765 --directory D:/Meu
 ```
 
-Abra `http://localhost:8765/exile-compass/experimental/compass-core/index.html`. Os botões inicializam PoB, calculam `simple.xml`, executam A–B–A com mods e combate e descartam a VM. O resultado é JSON real do PoB no Worker. Para verificação adicional, execute `node experimental/compass-core/smoke.mjs` e `npx tsx experimental/compass-core/verify.mjs`. O segundo script compara todas as métricas com o runner Docker sem tolerância.
+Abra `http://localhost:8765/exile-compass/experimental/compass-core/index.html`. Os botões inicializam PoB, calculam `simple.xml`, executam A–B–A com mods e combate, reiniciam o Worker e limpam o cache. O resultado é JSON real do PoB no Worker. Os pacotes são montados antes de cada chamada Lua, verificados por SHA-256 e persistidos na Cache API. O manifesto versionado também verifica os três artefatos Emscripten antes da instanciação. `CompassClient` aplica timeout e recria o Worker após um cálculo que alcance 600 MiB de memória linear WASM; cálculos dentro da VM são sequenciais.
 
-Os artefatos `compass.mjs`, `.wasm`, `.data`, fixtures preparadas e resultados locais ficam em `D:/Meu/compass-core-build/dist`, fora do Git. O build confere commits dos submódulos e aplica uma correção de sintaxe com hash verificado à cópia do PoB. Consulte [o relatório](../../docs/compass-core-feasibility.md) para identidades, resultados, tamanhos, licenças e limitações.
+Verificações na raiz do projeto:
+
+```powershell
+node experimental/compass-core/smoke.mjs
+npx tsx experimental/compass-core/verify.mjs
+node experimental/compass-core/recovery.mjs
+node experimental/compass-core/trace-files.mjs
+npx tsx experimental/compass-core/timeless-check.mjs
+npx tsx experimental/compass-core/browser-verify.mjs
+```
+
+`verify.mjs` e `browser-verify.mjs` falham se qualquer métrica divergir da referência Docker. Para o teste de navegador, instale `playwright-core` e `tsx` em `D:/Meu/compass-core-build` ou ajuste o caminho local de `browser-verify.mjs`; Chrome e o servidor estático na porta 8765 são necessários. O script não usa o endpoint `/api/calculations`. `timeless-check.mjs` compara a opção `accurateTimeless: true` com uma referência Docker de desenvolvimento que habilita zlib; a referência padrão do projeto mantém um `Inflate` vazio no wrapper headless.
+
+Os artefatos `compass.mjs`, `.wasm`, `.data`, pacotes, fixtures preparadas e resultados locais ficam em `D:/Meu/compass-core-build/dist`, fora do Git. O build confere commits dos submódulos e aplica uma correção de sintaxe com hash verificado à cópia do PoB. Consulte [o relatório de viabilidade](../../docs/compass-core-feasibility.md) para identidades e licenças e [a otimização](../../docs/compass-core-optimization.md) para tamanhos, resultados e limites atuais.

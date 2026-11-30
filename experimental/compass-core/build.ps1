@@ -20,5 +20,9 @@ if ($compareSource.Contains('or tradeName)?.:lower()')) {
 $core = (Resolve-Path $PSScriptRoot).Path.Replace('\','/')
 $upstreamMount = (Resolve-Path $Upstream).Path.Replace('\','/')
 $workMount = (Resolve-Path $Work).Path.Replace('\','/')
+python "$PSScriptRoot/pack.py" $Work
+if ($LASTEXITCODE -ne 0) { throw 'PoB packaging failed' }
 docker run --rm --mount "type=bind,source=$upstreamMount,target=/upstream,readonly" --mount "type=bind,source=$workMount,target=/work" --mount "type=bind,source=$core,target=/core,readonly" emscripten/emsdk:6.0.6 sh /core/build.sh
 if ($LASTEXITCODE -ne 0) { throw "Emscripten exited $LASTEXITCODE" }
+python "$PSScriptRoot/pack.py" $Work finalize
+if ($LASTEXITCODE -ne 0) { throw 'Manifest finalization failed' }
