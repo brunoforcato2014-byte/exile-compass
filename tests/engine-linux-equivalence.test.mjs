@@ -10,11 +10,12 @@ test('real PoB: embedded run and exec preserve full metrics through A, B, A and 
   const common = { docker: process.env.DOCKER ?? 'docker', pobRoot: process.env.POB_ROOT, cacheEnabled: false, maxConcurrent: 1 };
   assert.ok(common.pobRoot, 'POB_ROOT is required');
   try {
-    for (const request of [{ xml: a }, { xml: b }, { xml: a }, { xml: a, combat: { enemyLevel: 84 } }]) {
+    for (const request of [{ xml: a }, { xml: b }, { xml: a }, { xml: a, combat: { conditionOnConsecratedGround: true } }, { xml: a, customMods: '+10 to maximum Life' }]) {
       const reference = await runCalculation(request, { ...common, image: process.env.POB_BASE_IMAGE ?? 'ghcr.io/pathofbuildingcommunity/pathofbuilding-tests:latest', mode: 'run' });
       for (const mode of ['image-run', 'image-exec']) {
         const actual = await runCalculation(request, { ...common, image: process.env.POB_LINUX_IMAGE ?? 'exile-compass-engine:linux', mode });
-        assert.deepEqual(actual.metrics, reference.metrics, mode);
+        assert.deepEqual(Object.keys(actual.metrics).sort(), Object.keys(reference.metrics).sort(), `${mode} metric keys`);
+        for (const key of Object.keys(reference.metrics)) assert.ok(actual.metrics[key] === reference.metrics[key], `${mode} ${key}`);
         assert.equal(actual.metrics.CombinedDPS, reference.metrics.CombinedDPS);
         assert.equal(actual.metrics.FullDPS, reference.metrics.FullDPS);
       }

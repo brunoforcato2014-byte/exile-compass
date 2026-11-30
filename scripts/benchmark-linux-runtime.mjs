@@ -20,16 +20,30 @@ const baseline = new Map();
 try {
   for (const scenario of scenarios) for (const [build, xml] of [['A', a], ['B', b]]) for (let sample = 1; sample <= 3; sample++) {
     const start = performance.now();
-    const request = { xml, ...(sample === 3 && build === 'A' ? { combat: { enemyLevel: 84 } } : {}) };
+    const request = { xml };
     const result = await runCalculation(request, { ...common, ...scenario });
     const key = `${build}-${sample}`;
     if (scenario.mode === 'run') baseline.set(key, result.metrics);
     const reference = baseline.get(key);
-    const differing = Object.keys({ ...reference, ...result.metrics }).filter(name => !Object.is(reference?.[name], result.metrics[name]));
-    const row = { mode: scenario.mode, build, sample, elapsedMs: performance.now() - start, timings: result.timings, metricCount: Object.keys(result.metrics).length, differing, metrics: result.metrics };
+    const differing = Object.keys({ ...reference, ...result.metrics }).filter(name => reference?.[name] !== result.metrics[name]);
+    const row = { kind: 'baseline', mode: scenario.mode, build, sample, elapsedMs: performance.now() - start, timings: result.timings, metricCount: Object.keys(result.metrics).length, differing, metrics: result.metrics };
     rows.push(row);
     console.log(JSON.stringify({ ...row, differing: differing.slice(0, 10), differingCount: differing.length, metrics: { CombinedDPS: result.metrics.CombinedDPS, FullDPS: result.metrics.FullDPS } }));
     writeFileSync('benchmark-linux-runtime-results.json', JSON.stringify(rows, null, 2));
     if (differing.length) throw new Error(`${scenario.mode} ${key}: ${differing.length} metrics differ from bind mount`);
+  }
+  for (const [variation, request] of [['combat', { xml: a, combat: { conditionOnConsecratedGround: true } }], ['customMods', { xml: a, customMods: '+10 to maximum Life' }]]) {
+    let reference;
+    for (const scenario of scenarios) {
+      const start = performance.now();
+      const result = await runCalculation(request, { ...common, ...scenario });
+      if (scenario.mode === 'run') reference = result.metrics;
+      const differing = Object.keys({ ...reference, ...result.metrics }).filter(name => reference?.[name] !== result.metrics[name]);
+      const row = { kind: 'variation', variation, mode: scenario.mode, elapsedMs: performance.now() - start, timings: result.timings, metricCount: Object.keys(result.metrics).length, differing, metrics: result.metrics };
+      rows.push(row);
+      console.log(JSON.stringify({ ...row, differing: differing.slice(0, 10), differingCount: differing.length, metrics: { CombinedDPS: result.metrics.CombinedDPS, FullDPS: result.metrics.FullDPS } }));
+      writeFileSync('benchmark-linux-runtime-results.json', JSON.stringify(rows, null, 2));
+      if (differing.length) throw new Error(`${scenario.mode} ${variation}: ${differing.length} metrics differ from bind mount`);
+    }
   }
 } finally { await shutdownEngine(); }
