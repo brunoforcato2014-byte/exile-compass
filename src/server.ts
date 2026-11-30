@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { runCalculation } from './engine/runner.js';
+import { runCalculation, shutdownEngine, getEngineStats } from './engine/runner.js';
 import { importBuild } from './builds/importer.js';
 import { compareBuilds } from './builds/compare.js';
 import { resolveBuildVariant } from './builds/variants.js';
@@ -17,7 +17,10 @@ import { promisify } from 'node:util';
 const builds = new Map<string, Build>();
 type RecommendationJob = { status:'queued'|'running'|'completed'|'failed'|'cancelled'; progress:number; processed:number; total:number; failed:number; skipped:number; result?:unknown; error?:string; cancel:boolean; polling:boolean };
 const recommendationJobs = new Map<string, RecommendationJob>();
-const engineOptions = () => ({ docker: process.env.DOCKER ?? 'docker', pobRoot: process.env.POB_ROOT ?? 'D:/PathOfBuilding-dev/PathOfBuilding-dev', image: process.env.POB_IMAGE ?? 'ghcr.io/pathofbuildingcommunity/pathofbuilding-tests:latest', timeoutMs: Number(process.env.POB_TIMEOUT_MS ?? 120000), maxOutputBytes: Number(process.env.POB_MAX_OUTPUT_BYTES ?? 5000000), maxConcurrent: Number(process.env.POB_MAX_CONCURRENT ?? 2) });
+const identityTtl = Number(process.env.POB_IDENTITY_TTL_MS ?? 30000);
+const engineOptions = () => ({ docker: process.env.DOCKER ?? 'docker', pobRoot: process.env.POB_ROOT ?? 'D:/PathOfBuilding-dev/PathOfBuilding-dev', image: process.env.POB_IMAGE ?? 'ghcr.io/pathofbuildingcommunity/pathofbuilding-tests:latest', timeoutMs: Number(process.env.POB_TIMEOUT_MS ?? 120000), maxOutputBytes: Number(process.env.POB_MAX_OUTPUT_BYTES ?? 5000000), maxConcurrent: Number(process.env.POB_MAX_CONCURRENT ?? 2), identityTtlMs: Number.isFinite(identityTtl) && identityTtl >= 0 ? identityTtl : 30000, mode: process.env.POB_RUNNER_MODE === 'exec' ? 'exec' as const : 'run' as const });
+process.once('SIGINT', () => { void shutdownEngine().finally(() => process.exit(0)); });
+process.once('SIGTERM', () => { void shutdownEngine().finally(() => process.exit(0)); });
 const execFileAsync = promisify(execFile);
 async function engineHealth() {
   const options = engineOptions();
@@ -27,7 +30,7 @@ async function engineHealth() {
   if (dockerAvailable) { try { await execFileAsync(options.docker, ['image', 'inspect', options.image], { timeout: 5000 }); imageAvailable = true; } catch { /* image may need pulling */ } }
   let pobDirectory = false;
   try { await access(options.pobRoot, constants.R_OK); pobDirectory = true; } catch { /* configured path is unavailable */ }
-  return { backend: true, docker: dockerAvailable, image: imageAvailable, pobDirectory, engine: dockerAvailable && imageAvailable && pobDirectory ? 'ready' : 'unavailable', config: { docker: options.docker, image: options.image, pobRoot: options.pobRoot, timeoutMs: options.timeoutMs, maxConcurrent: options.maxConcurrent } };
+  return { backend: true, docker: dockerAvailable, image: imageAvailable, pobDirectory, engine: dockerAvailable && imageAvailable && pobDirectory ? 'ready' : 'unavailable', cache: getEngineStats(), config: { docker: options.docker, image: options.image, pobRoot: options.pobRoot, timeoutMs: options.timeoutMs, maxConcurrent: options.maxConcurrent, identityTtlMs: options.identityTtlMs, mode: options.mode } };
 }
 function json(res: ServerResponse, status: number, value: unknown): void { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(value)); }
 function readBody(req: IncomingMessage): Promise<string> { return new Promise((resolve, reject) => { let body = ''; req.on('data', chunk => { body += chunk.toString(); if (Buffer.byteLength(body) > 2_000_000) reject(new Error('Input exceeds size limit')); }); req.on('end', () => resolve(body)); req.on('error', reject); }); }

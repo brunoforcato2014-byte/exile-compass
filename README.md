@@ -10,7 +10,6 @@ Aplicação para importar e comparar builds de Path of Exile, simular alteraçõ
 | `frontend/` | Interface Angular, componentes, serviços e recursos visuais. |
 | `tests/` | Testes automatizados da API e fixtures. |
 | `docs/` | Planos e documentação técnica. |
-| `GPT/` | Cópia plana de arquivos alterados, mantida para consulta. |
 
 Novas funcionalidades devem manter a lógica de negócio em `src/`, a apresentação em `frontend/` e testes de comportamento em `tests/`. Documente decisões e mudanças de fluxo em `docs/` quando necessário.
 
@@ -48,10 +47,6 @@ npm start
 The Angular standalone frontend uses Signals, HttpClient, Router, responsive SCSS and a custom dark Path of Exile inspired visual system. Development requests under `/api` are proxied to `http://localhost:3000`.
 
 The recommendation engine validates inputs, normalizes DPS/EHP/life/Maximum Hit Taken before scoring, uses percentage point deltas for resistances/block/hit chance, keeps unpriced recommendations separate, preserves equipment metadata, isolates candidate failures, applies combat configuration through the PoB adapter, and exposes cancellable local jobs at `/api/recommendations/jobs`.
-
-## Arquivos alterados
-
-Veja `GPT/` para uma cópia plana dos arquivos alterados.
 
 ## Engine health and recommendation jobs
 

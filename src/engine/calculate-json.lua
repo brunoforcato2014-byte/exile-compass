@@ -5,7 +5,9 @@ assert(type(input) == "table" and type(input.xml) == "string", "input.xml is req
 local originalPrint = print
 print = function(...) end
 dofile("HeadlessWrapper.lua")
+io.stderr:write("EC_TIMING:wrapper\n")
 loadBuildFromXML(input.xml, input.name or "Exile Compass")
+io.stderr:write("EC_TIMING:build\n")
 -- Apply combat configuration through the original PoB configuration model.
 -- Unknown keys are ignored by PoB; known inputs are rebuilt before calculation.
 if input.combat and build.configTab and build.configTab.input then
@@ -18,6 +20,7 @@ if input.customMods and input.customMods ~= "" then
 end
 if wipeGlobalCache then wipeGlobalCache() end
 build.calcsTab:BuildOutput()
+io.stderr:write("EC_TIMING:calculation\n")
 local output = {}
 for key, value in pairs(build.calcsTab.mainOutput or {}) do
   if type(value) == "number" then output[key] = value end

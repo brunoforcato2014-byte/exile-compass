@@ -1,4 +1,0 @@
-<div class="shell"><aside><a routerLink="/dashboard" class="brand">✦ <span>EXILE<br><b>COMPASS</b></span></a><div class="eyebrow">PATH OF EXILE / ANALYSIS</div><nav>@for (item of nav; track item[0]) {<a [routerLink]="'/' + item[0]" routerLinkActive="active"><span class="nav-icon" aria-hidden="true"></span>{{item[1]}}</a>}</nav><div class="engine"><i></i><small>POB ENGINE<br><b>Ready · Docker</b></small></div></aside><main><header><div><span class="eyebrow">SESSION / LIVE</span><h1>Exile Compass</h1></div><div class="pills"><span>CURRENT <b>{{state.current()?.className || 'Not imported'}}</b></span><span>TARGET <b>{{state.target()?.className || 'Not imported'}}</b></span></div></header><div *ngIf="state.error()" class="toast error">{{state.error()}}</div><div *ngIf="state.notice()" class="toast">{{state.notice()}}</div><router-outlet /></main></div>
-
-
-

@@ -5,6 +5,7 @@
   "scripts": {
     "start": "tsx src/server.ts",
     "dev": "tsx watch src/server.ts",
+    "dev:all": "node scripts/dev-all.mjs",
     "test": "tsx --test tests/*.test.mjs",
     "typecheck": "tsc --noEmit"
   },
