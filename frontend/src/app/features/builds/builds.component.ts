@@ -1,10 +1,12 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
-import { AppState, BuildRole, VariantLists } from '../../core/app-state.service';
-import { Build, VariantSelection } from '../../core/models';
+import { AppState, BuildRole } from '../../core/app-state.service';
+import { Build, BuildDraft, SavedBuild, VariantSelection } from '../../core/models';
 
 type VariantKey = keyof VariantSelection;
+const variantKeys: VariantKey[] = ['itemSet', 'skillSet', 'passiveTree', 'configSet'];
+const lists: Record<VariantKey, keyof Build> = { itemSet: 'itemSets', skillSet: 'skillSets', passiveTree: 'passiveTreeSpecs', configSet: 'configSets' };
 
 @Component({
   selector: 'app-builds',
@@ -16,41 +18,53 @@ export class BuildsComponent {
   state = inject(AppState);
   private api = inject(ApiService);
   readonly roles: BuildRole[] = ['current', 'target'];
-  readonly replacing = { current: signal(false), target: signal(false) };
-  readonly text = { current: signal(''), target: signal('') };
+  readonly text = { current: this.state.currentText, target: this.state.targetText };
   readonly fieldError = { current: signal(''), target: signal('') };
 
-  constructor() {
-    for (const role of this.roles) this.state.cancelImport(role);
-  }
-
   build(role: BuildRole) { return (role === 'current' ? this.state.current : this.state.target)(); }
-  variants(role: BuildRole) { return (role === 'current' ? this.state.currentVariants : this.state.targetVariants)(); }
-  selection(role: BuildRole) { return (role === 'current' ? this.state.currentSelection : this.state.targetSelection)(); }
+  draft(role: BuildRole) { return this.state.draft(role); }
+  stage(role: BuildRole) { return (role === 'current' ? this.state.currentStage : this.state.targetStage)(); }
   calculation(role: BuildRole) { return (role === 'current' ? this.state.currentCalculation : this.state.targetCalculation)(); }
   importing(role: BuildRole) { return (role === 'current' ? this.state.currentImporting : this.state.targetImporting)(); }
-  loadingBuild(role: BuildRole) { return (role === 'current' ? this.state.currentLoading : this.state.targetLoading)(); }
-  calculating(role: BuildRole) { return (role === 'current' ? this.state.currentCalculating : this.state.targetCalculating)(); }
+  configurationId(role: BuildRole) { return (role === 'current' ? this.state.currentConfigurationId : this.state.targetConfigurationId)(); }
+  name(role: BuildRole) { return (role === 'current' ? this.state.currentName : this.state.targetName)(); }
   format(value: number | undefined) { return value === undefined || value === null ? '—' : new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(value); }
+  available(draft: BuildDraft, key: VariantKey): any[] { return (draft.build[lists[key]] as any[] | undefined) ?? []; }
+  action(role: BuildRole): string {
+    const draft = this.draft(role);
+    if (!draft) return '';
+    if (draft.status === 'calculating') return 'Calculating…';
+    if (draft.kind === 'import') return 'Finish & Calculate';
+    const selectionChanged = variantKeys.some(key => draft.selection[key] !== (role === 'current' ? this.state.currentSelection : this.state.targetSelection)()[key]);
+    return selectionChanged ? 'Apply & Calculate' : draft.name.trim() !== this.name(role) ? 'Save Changes' : 'Cancel';
+  }
 
   startReplace(role: BuildRole) {
-    this.replacing[role].set(true);
-    this.text[role].set('');
     this.fieldError[role].set('');
+    this.state.beginReplace(role);
   }
-
-  cancelReplace(role: BuildRole) {
-    this.replacing[role].set(false);
-    this.text[role].set('');
+  edit(role: BuildRole) {
     this.fieldError[role].set('');
-    this.state.cancelImport(role);
+    this.state.beginEdit(role);
   }
-
+  cancel(role: BuildRole) {
+    this.fieldError[role].set('');
+    this.state.cancelDraft(role);
+  }
+  cancelReplace(role: BuildRole) { this.cancel(role); }
   updateText(role: BuildRole, value: string) {
     this.state.cancelImport(role);
     this.text[role].set(value);
   }
-
+  private initialSelection(build: Build): VariantSelection {
+    const result: VariantSelection = {};
+    for (const key of variantKeys) {
+      const values = (build[lists[key]] as any[] | undefined) ?? [];
+      const original = build.selection?.[key];
+      result[key] = values.some(item => String(item.id) === String(original)) ? original : values[0]?.id === undefined ? undefined : String(values[0].id);
+    }
+    return result;
+  }
   importBuild(value: string, role: BuildRole) {
     const content = value.trim();
     if (!content) { this.fieldError[role].set('Paste a PoB code or XML before importing.'); return; }
@@ -62,12 +76,9 @@ export class BuildsComponent {
       next: build => {
         if (!this.state.isCurrentImport(role, revision)) return;
         (role === 'current' ? this.state.currentImporting : this.state.targetImporting).set(false);
-        this.state.addBuild(build);
-        this.state.resetRole(role);
+        const suggested = [build.className, build.ascendancy].filter(Boolean).join(' ') || 'Imported Build';
+        this.state.beginDraft(role, { build, selection: this.initialSelection(build), name: suggested, kind: 'import', status: 'draft' });
         this.text[role].set('');
-        this.replacing[role].set(false);
-        this.state.notify('Build imported');
-        this.select(build, role);
       },
       error: error => {
         if (!this.state.isCurrentImport(role, revision)) return;
@@ -76,96 +87,64 @@ export class BuildsComponent {
       }
     });
   }
-
   file(event: Event, role: BuildRole) {
     const file = (event.target as HTMLInputElement).files?.[0];
     if (!file) return;
     const revision = this.state.nextImportRevision(role);
     (role === 'current' ? this.state.currentImporting : this.state.targetImporting).set(false);
     const reader = new FileReader();
-    reader.onload = () => {
-      if (!this.state.isCurrentImport(role, revision)) return;
-      this.text[role].set(String(reader.result || ''));
-    };
-    reader.onerror = () => {
-      if (this.state.isCurrentImport(role, revision)) this.fieldError[role].set('Could not read the XML file.');
-    };
+    reader.onload = () => { if (this.state.isCurrentImport(role, revision)) this.text[role].set(String(reader.result || '')); };
+    reader.onerror = () => { if (this.state.isCurrentImport(role, revision)) this.fieldError[role].set('Could not read the XML file.'); };
     reader.readAsText(file);
   }
-
-  select(build: Build, role: BuildRole) {
-    this.state.cancelImport(role);
-    const revision = this.state.nextRevision(role);
-    this.fieldError[role].set('');
-    (role === 'current' ? this.state.current : this.state.target).set(build);
-    (role === 'current' ? this.state.currentVariants : this.state.targetVariants).set(null);
-    (role === 'current' ? this.state.currentSelection : this.state.targetSelection).set({});
-    (role === 'current' ? this.state.currentCalculation : this.state.targetCalculation).set(null);
-    (role === 'current' ? this.state.currentLoading : this.state.targetLoading).set(true);
-    (role === 'current' ? this.state.currentCalculating : this.state.targetCalculating).set(false);
-    this.replacing[role].set(false);
-    this.api.getBuild(build.id).subscribe({
-      next: full => {
-        if (!this.state.isCurrent(role, revision)) return;
-        (role === 'current' ? this.state.current : this.state.target).set(full);
-        this.api.variants(build.id).subscribe({
-          next: variants => {
-            if (!this.state.isCurrent(role, revision)) return;
-            (role === 'current' ? this.state.currentVariants : this.state.targetVariants).set(variants);
-            (role === 'current' ? this.state.currentLoading : this.state.targetLoading).set(false);
-            this.setSelection(role, this.initialSelection(full.selection, variants));
-          },
-          error: error => this.failLoad(role, revision, error, 'Failed to load variants')
-        });
-      },
-      error: error => this.failLoad(role, revision, error, 'Failed to load build')
-    });
-  }
-
-  private initialSelection(selection: VariantSelection | undefined, variants: VariantLists): VariantSelection {
-    const valid = (key: VariantKey, list: any[]) => list?.some(item => String(item.id) === selection?.[key]) ? selection?.[key] : undefined;
-    return {
-      itemSet: valid('itemSet', variants.itemSets),
-      skillSet: valid('skillSet', variants.skillSets),
-      passiveTree: valid('passiveTree', variants.passiveTreeSpecs),
-      configSet: valid('configSet', variants.configSets)
-    };
-  }
-
-  private failLoad(role: BuildRole, revision: number, error: any, fallback: string) {
-    if (!this.state.isCurrent(role, revision)) return;
-    (role === 'current' ? this.state.currentLoading : this.state.targetLoading).set(false);
-    this.fieldError[role].set(error.error?.error || fallback);
-  }
-
   variantChanged(role: BuildRole, key: VariantKey, value: string) {
-    const selection = { ...this.selection(role), [key]: value || undefined };
-    (role === 'current' ? this.state.currentSelection : this.state.targetSelection).set(selection);
-    this.calculate(role);
+    const draft = this.draft(role);
+    if (draft) this.state.updateDraft(role, { selection: { ...draft.selection, [key]: value } });
   }
-
-  private setSelection(role: BuildRole, selection: VariantSelection) {
-    (role === 'current' ? this.state.currentSelection : this.state.targetSelection).set({ ...selection });
-    this.calculate(role);
+  nameChanged(role: BuildRole, value: string) {
+    if (this.draft(role)) this.state.updateDraft(role, { name: value });
   }
-
-  calculate(role: BuildRole) {
-    const build = this.build(role);
-    if (!build) return;
+  confirm(role: BuildRole) {
+    const draft = this.draft(role);
+    if (!draft || draft.status === 'calculating') return;
+    const name = draft.name.trim();
+    if (!name || name.length > 120) { this.fieldError[role].set('Build name must contain 1 to 120 characters.'); return; }
+    for (const key of variantKeys) {
+      if (!this.available(draft, key).some(item => String(item.id) === draft.selection[key])) {
+        this.fieldError[role].set(`Select a valid ${key}.`);
+        return;
+      }
+    }
+    this.fieldError[role].set('');
+    const previous = (role === 'current' ? this.state.currentSelection : this.state.targetSelection)();
+    const changed = variantKeys.some(key => draft.selection[key] !== previous[key]);
+    if (draft.kind === 'edit' && !changed) {
+      if (name !== this.name(role)) this.state.saveName(role, name);
+      else this.state.cancelDraft(role);
+      return;
+    }
+    const snapshot = Object.freeze({ build: structuredClone(draft.build), selection: Object.freeze({ ...draft.selection }), name });
     const revision = this.state.nextRevision(role);
-    (role === 'current' ? this.state.currentCalculation : this.state.targetCalculation).set(null);
+    const draftRevision = this.state.draftRevision()[role];
+    this.state.setDraftStatus(role, 'calculating');
     (role === 'current' ? this.state.currentCalculating : this.state.targetCalculating).set(true);
-    this.api.calculate(build, this.selection(role)).subscribe({
+    this.api.calculate(snapshot.build, snapshot.selection, snapshot.name).subscribe({
       next: result => {
-        if (!this.state.isCurrent(role, revision)) return;
-        (role === 'current' ? this.state.currentCalculation : this.state.targetCalculation).set(result);
+        if (!this.state.isCurrent(role, revision) || !this.state.isCurrentDraft(role, draftRevision)) return;
         (role === 'current' ? this.state.currentCalculating : this.state.targetCalculating).set(false);
+        this.state.promote(role, { ...draft, ...snapshot }, result);
       },
       error: error => {
-        if (!this.state.isCurrent(role, revision)) return;
+        if (!this.state.isCurrent(role, revision) || !this.state.isCurrentDraft(role, draftRevision)) return;
         (role === 'current' ? this.state.currentCalculating : this.state.targetCalculating).set(false);
-        this.fieldError[role].set(error.error?.error || 'Calculation failed');
+        const message = error.error?.error || 'Calculation failed';
+        this.state.setDraftStatus(role, 'failed', message);
+        this.fieldError[role].set(message);
       }
     });
+  }
+  select(saved: SavedBuild, role: BuildRole) {
+    this.fieldError[role].set('');
+    this.state.restore(role, saved);
   }
 }

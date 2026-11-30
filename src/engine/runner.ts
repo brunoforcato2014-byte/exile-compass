@@ -39,7 +39,8 @@ const stats = { hits: 0, misses: 0, deduplicated: 0, executions: 0, cleanupFailu
 export function getEngineStats() { return { ...stats, entries: cache.size, bytes: cacheBytes }; }
 export function clearCalculationCache() { invalidateEngineIdentity(); pending.clear(); stats.hits = stats.misses = stats.deduplicated = stats.executions = stats.cleanupFailures = 0; }
 let identityGeneration = 0;
-const identities = new Map<string, { value?: { key: string; imageId: string }; expiresAt: number; pending?: Promise<{ key: string; imageId: string }> }>();
+type ResolvedIdentity = { key: string; imageId: string; generation: number };
+const identities = new Map<string, { value?: ResolvedIdentity; expiresAt: number; pending?: Promise<ResolvedIdentity> }>();
 export function invalidateEngineIdentity(): void {
   identityGeneration++;
   identities.clear();
@@ -83,8 +84,8 @@ const defaultProbe: EngineProbe = {
   },
   fingerprintSources,
 };
-async function identity(options: EngineOptions): Promise<{ key: string; imageId: string }> {
-  if (options.engineIdentity) return { key: hash(stable([options.engineIdentity, identityGeneration])), imageId: options.image };
+async function identity(options: EngineOptions): Promise<ResolvedIdentity> {
+  if (options.engineIdentity) return { key: hash(stable([options.engineIdentity, identityGeneration])), imageId: options.image, generation: identityGeneration };
   const config = stable([options.docker, options.image, options.pobRoot, adapterDir]);
   let entry = identities.get(config);
   if (entry?.value && performance.now() < entry.expiresAt) return entry.value;
@@ -97,7 +98,7 @@ async function identity(options: EngineOptions): Promise<{ key: string; imageId:
     const probe = options.engineProbe ?? defaultProbe;
     const imageId = await probe.inspectImage(options);
     const [sources, adapter] = await Promise.all([probe.fingerprintSources(options.pobRoot), readFile(adapterPath)]);
-    const value = { imageId, key: hash(stable([imageId, sources, hash(adapter), options.pobRoot, generation])) };
+    const value = { imageId, key: hash(stable([imageId, sources, hash(adapter), options.pobRoot, generation])), generation };
     if (generation === identityGeneration && identities.get(config) === current) {
       current.value = value;
       current.expiresAt = performance.now() + Math.max(0, options.identityTtlMs ?? 30_000);
@@ -117,26 +118,31 @@ function release() {
   const next = waiters.findIndex(waiter => active < waiter.limit);
   if (next !== -1) { active++; waiters.splice(next, 1)[0].resolve(); }
 }
-function attachMetadata(result: CalculationResult, request: CalculationRequest, started: number, queueMs: number, variantMs: number, cacheStatus: CalculationTimings['cache']): CalculationResult {
+function attachMetadata(result: CalculationResult, request: CalculationRequest, started: number, queueMs: number, variantMs: number, identityMs: number, cacheStatus: CalculationTimings['cache']): CalculationResult {
   const sourceTiming = cacheStatus === 'hit' ? {} : result.timings;
-  return { ...clone(result), name: request.name ?? 'Exile Compass', requestedMods: request.customMods ?? '', selection: clone(request.selections), timings: { ...sourceTiming, queueMs, variantMs, totalMs: performance.now() - started, cache: cacheStatus } };
+  return { ...clone(result), name: request.name ?? 'Exile Compass', requestedMods: request.customMods ?? '', selection: clone(request.selections), timings: { ...sourceTiming, queueMs, variantMs, identityMs, totalMs: performance.now() - started, cache: cacheStatus } };
 }
 export async function runCalculation(request: CalculationRequest, options: EngineOptions): Promise<CalculationResult> {
   const started = performance.now();
   let effective = request;
-  if (request.selections) {
+  let effectiveSelection: CalculationRequest['selections'];
+  if (request.selections || /<PathOfBuilding(?:\s|>)/.test(request.xml.slice(0, 500))) {
     const build = importBuild(request.xml, 'xml');
-    effective = { ...request, xml: resolveBuildVariant(build, request.selections).xml };
+    const resolved = resolveBuildVariant(build, request.selections ?? build.selection);
+    effectiveSelection = resolved.selection;
+    effective = { ...request, xml: resolved.xml, selections: effectiveSelection };
   }
   const variantMs = performance.now() - started;
   const executor = options.executor ?? (options.mode === 'exec' ? reusableExecutor : runExecutor);
+  const identityStarted = performance.now();
   const motor = await identity(options);
-  const key = hash(stable({ xml: effective.xml, selections: request.selections, combat: request.combat, customMods: request.customMods ?? '', identity: motor.key, executor: executor.identity }));
+  const identityMs = performance.now() - identityStarted;
+  const key = hash(stable({ xml: effective.xml, selections: effectiveSelection ?? request.selections, combat: request.combat, customMods: request.customMods ?? '', identity: motor.key, executor: executor.identity }));
   if (options.cacheEnabled !== false) {
     const hit = cache.get(key);
-    if (hit) { cache.delete(key); cache.set(key, hit); stats.hits++; return attachMetadata(hit.value, request, started, 0, variantMs, 'hit'); }
+    if (hit) { cache.delete(key); cache.set(key, hit); stats.hits++; return attachMetadata(hit.value, request, started, 0, variantMs, identityMs, 'hit'); }
     const running = pending.get(key);
-    if (running) { stats.deduplicated++; return attachMetadata(await running, request, started, 0, variantMs, 'deduplicated'); }
+    if (running) { stats.deduplicated++; return attachMetadata(await running, request, started, 0, variantMs, identityMs, 'deduplicated'); }
   }
   stats.misses++;
   const work = (async () => {
@@ -146,8 +152,8 @@ export async function runCalculation(request: CalculationRequest, options: Engin
     try {
       stats.executions++;
       const result = await executor.execute({ ...effective, name: 'Exile Compass' }, { ...options, image: motor.imageId, engineIdentity: motor.key });
-      result.timings = { ...result.timings, queueMs, variantMs, totalMs: performance.now() - started };
-      if (options.cacheEnabled !== false) {
+      result.timings = { ...result.timings, queueMs, variantMs, identityMs, totalMs: performance.now() - started };
+      if (options.cacheEnabled !== false && motor.generation === identityGeneration) {
         const stored = clone(result);
         const bytes = Buffer.byteLength(JSON.stringify(stored));
         const maxBytes = options.cacheMaxBytes ?? 64 * 1024 * 1024;
@@ -161,7 +167,7 @@ export async function runCalculation(request: CalculationRequest, options: Engin
     } finally { release(); }
   })();
   if (options.cacheEnabled !== false) pending.set(key, work);
-  try { const result = await work; return attachMetadata(result, request, started, result.timings?.queueMs ?? 0, variantMs, 'miss'); }
+  try { const result = await work; return attachMetadata(result, request, started, result.timings?.queueMs ?? 0, variantMs, identityMs, 'miss'); }
   finally { if (pending.get(key) === work) pending.delete(key); }
 }
 function dockerCommand(options: EngineOptions, args: string[], input?: string, onMarker?: (stage: string) => void, signal?: AbortSignal): Promise<string> {

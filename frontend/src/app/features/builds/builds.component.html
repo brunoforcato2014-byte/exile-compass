@@ -2,7 +2,7 @@
   <header class="page-heading">
     <span class="eyebrow">Build Manager</span>
     <h2>Builds for your next move</h2>
-    <p>Import a Path of Building export and choose the variants used for each role.</p>
+    <p>Import, configure, then calculate each build when you are ready.</p>
   </header>
 
   <div class="grid two build-panels">
@@ -16,34 +16,64 @@
           <span class="role-dot" aria-hidden="true"></span>
         </div>
 
-        @if (!build(role) || replacing[role]()) {
+        @if (stage(role) === 'import') {
           <div class="import-form">
-            <p>{{ build(role) ? 'Import another build for this role.' : 'Paste an export code or upload an XML file to get started.' }}</p>
-            <label>
-              PoB code or XML
+            <span class="status" [class.busy]="!!build(role)" [class.empty]="!build(role)">{{ build(role) ? 'Pending configuration' : 'Not imported' }}</span>
+            @if (build(role)) { <p>Your confirmed build stays available while you import a replacement.</p> }
+            @else { <p>Paste a PoB export code or upload an XML file to get started.</p> }
+            <label>PoB code or XML
               <textarea [ngModel]="text[role]()" (ngModelChange)="updateText(role, $event)" rows="5" placeholder="Paste your PoB export here"></textarea>
             </label>
-            <label>
-              Upload XML
-              <input type="file" accept=".xml,text/xml,application/xml" (change)="file($event, role)" />
-            </label>
+            <label>Upload XML<input type="file" accept=".xml,text/xml,application/xml" (change)="file($event, role)" /></label>
             @if (fieldError[role]()) { <p class="field-error" role="alert">{{ fieldError[role]() }}</p> }
             <div class="panel-actions">
-              <button class="button button-primary" type="button" [disabled]="importing(role)" (click)="importBuild(text[role](), role)">
-                {{ importing(role) ? 'Importing…' : 'Import build' }}
-              </button>
-              @if (build(role)) { <button class="button button-secondary" type="button" (click)="cancelReplace(role)">Cancel</button> }
+              <button class="button button-primary" type="button" [disabled]="importing(role)" (click)="importBuild(text[role](), role)">{{ importing(role) ? 'Importing…' : 'Import build' }}</button>
+              @if (build(role)) { <button class="button button-secondary" type="button" (click)="cancel(role)">Cancel</button> }
             </div>
           </div>
-        } @else if (build(role); as selectedBuild) {
+        } @else if (draft(role); as pending) {
           <div class="build-summary">
             <div>
-              <h4>{{ selectedBuild.className || 'Unknown class' }} <span>{{ selectedBuild.ascendancy || '' }}</span></h4>
-              <p>{{ selectedBuild.level ? 'Level ' + selectedBuild.level : 'Level unavailable' }}</p>
+              <h4>{{ pending.build.className || 'Unknown class' }} <span>{{ pending.build.ascendancy || '' }}</span></h4>
+              <p>{{ pending.build.level ? 'Level ' + pending.build.level : 'Level unavailable' }}</p>
             </div>
-            <span class="status" [class.busy]="loadingBuild(role) || calculating(role)">
-              {{ loadingBuild(role) ? 'Loading variants' : calculating(role) ? 'Calculating' : calculation(role) ? 'Calculated' : 'Imported' }}
+            <span class="status" [class.draft]="pending.status === 'draft'" [class.busy]="pending.status === 'calculating'" [class.failed]="pending.status === 'failed'">
+              {{ pending.status === 'calculating' ? 'Calculating' : pending.status === 'failed' ? 'Calculation failed' : 'Draft' }}
             </span>
+          </div>
+          <div class="draft-form">
+            <label>Build name
+              <input [ngModel]="pending.name" (ngModelChange)="nameChanged(role, $event)" [disabled]="pending.status === 'calculating'" maxlength="120" />
+            </label>
+            <div class="variant-grid">
+              <label>Item Set<select [ngModel]="pending.selection.itemSet" (ngModelChange)="variantChanged(role, 'itemSet', $event)" [disabled]="pending.status === 'calculating'">
+                @for (item of available(pending, 'itemSet'); track item.id) { <option [value]="item.id">{{ item.name || item.id }}</option> }
+              </select></label>
+              <label>Skill Set<select [ngModel]="pending.selection.skillSet" (ngModelChange)="variantChanged(role, 'skillSet', $event)" [disabled]="pending.status === 'calculating'">
+                @for (item of available(pending, 'skillSet'); track item.id) { <option [value]="item.id">{{ item.name || item.id }}</option> }
+              </select></label>
+              <label>Passive Tree<select [ngModel]="pending.selection.passiveTree" (ngModelChange)="variantChanged(role, 'passiveTree', $event)" [disabled]="pending.status === 'calculating'">
+                @for (item of available(pending, 'passiveTree'); track item.id) { <option [value]="item.id">{{ item.name || item.id }}</option> }
+              </select></label>
+              <label>Config Set<select [ngModel]="pending.selection.configSet" (ngModelChange)="variantChanged(role, 'configSet', $event)" [disabled]="pending.status === 'calculating'">
+                @for (item of available(pending, 'configSet'); track item.id) { <option [value]="item.id">{{ item.name || item.id }}</option> }
+              </select></label>
+            </div>
+            <p class="draft-hint">ⓘ Configure your build before starting the calculation.</p>
+            @if (fieldError[role]() || pending.error) { <p class="field-error" role="alert">{{ fieldError[role]() || pending.error }}</p> }
+            <div class="draft-actions">
+              <button class="button button-secondary" type="button" (click)="cancel(role)">Cancel</button>
+              <button class="button button-primary" type="button" [disabled]="pending.status === 'calculating'" (click)="confirm(role)">{{ action(role) }}</button>
+            </div>
+          </div>
+        } @else if (build(role); as confirmed) {
+          <div class="build-summary">
+            <div>
+              <h4>{{ confirmed.className || 'Unknown class' }} <span>{{ confirmed.ascendancy || '' }}</span></h4>
+              <p>{{ confirmed.level ? 'Level ' + confirmed.level : 'Level unavailable' }}</p>
+              <strong class="confirmed-name">{{ name(role) }}</strong>
+            </div>
+            <span class="status">Calculated</span>
           </div>
           @if (calculation(role); as result) {
             <div class="panel-metrics">
@@ -51,16 +81,10 @@
               @if (result.metrics['TotalEHP'] !== undefined) { <div><span>Effective HP</span><strong>{{ format(result.metrics['TotalEHP']) }}</strong></div> }
             </div>
           }
-          @if (variants(role); as available) {
-            <div class="variant-grid">
-              @if (available.itemSets.length) { <label>Item Set<select [ngModel]="selection(role).itemSet || ''" (ngModelChange)="variantChanged(role, 'itemSet', $event)"><option value="">Default</option>@for (item of available.itemSets; track item.id) { <option [value]="item.id">{{ item.name || item.id }}</option> }</select></label> }
-              @if (available.skillSets.length) { <label>Skill Set<select [ngModel]="selection(role).skillSet || ''" (ngModelChange)="variantChanged(role, 'skillSet', $event)"><option value="">Default</option>@for (item of available.skillSets; track item.id) { <option [value]="item.id">{{ item.name || item.id }}</option> }</select></label> }
-              @if (available.passiveTreeSpecs.length) { <label>Passive Tree<select [ngModel]="selection(role).passiveTree || ''" (ngModelChange)="variantChanged(role, 'passiveTree', $event)"><option value="">Default</option>@for (item of available.passiveTreeSpecs; track item.id) { <option [value]="item.id">{{ item.name || item.id }}</option> }</select></label> }
-              @if (available.configSets.length) { <label>Config Set<select [ngModel]="selection(role).configSet || ''" (ngModelChange)="variantChanged(role, 'configSet', $event)"><option value="">Default</option>@for (item of available.configSets; track item.id) { <option [value]="item.id">{{ item.name || item.id }}</option> }</select></label> }
-            </div>
-          }
-          @if (fieldError[role]()) { <p class="field-error" role="alert">{{ fieldError[role]() }}</p> }
-          <button class="button button-secondary replace" type="button" (click)="startReplace(role)">Replace Build</button>
+          <div class="panel-actions confirmed-actions">
+            <button class="button button-secondary" type="button" (click)="edit(role)">Edit Build</button>
+            <button class="button button-secondary" type="button" (click)="startReplace(role)">Replace Build</button>
+          </div>
         }
       </article>
     }
@@ -68,13 +92,17 @@
 
   @if (state.hasBuilds()) {
     <section class="card library">
-      <div class="library-heading"><span class="eyebrow">Build Library</span><h3>Previously imported</h3></div>
-      @for (build of state.builds(); track build.id) {
+      <div class="library-heading"><span class="eyebrow">Build Library</span><h3>Saved configurations</h3></div>
+      @for (saved of state.builds(); track saved.id) {
         <div class="library-row">
-          <div><strong>{{ build.className || 'Unknown class' }} <span>{{ build.ascendancy || '' }}</span></strong><small>{{ build.level ? 'Level ' + build.level : 'Level unavailable' }} · {{ build.id.slice(0, 8) }}</small></div>
+          <div>
+            <strong>{{ saved.name }}</strong>
+            <small>{{ saved.build.className || 'Unknown class' }} {{ saved.build.ascendancy || '' }} · {{ saved.build.level ? 'Level ' + saved.build.level : 'Level unavailable' }}</small>
+            <small>Item {{ saved.selection.itemSet }} · Skill {{ saved.selection.skillSet }} · Tree {{ saved.selection.passiveTree }} · Config {{ saved.selection.configSet }}</small>
+          </div>
           <div class="library-actions">
-            <button class="button button-secondary" type="button" [disabled]="state.current()?.id === build.id" (click)="select(build, 'current')">{{ state.current()?.id === build.id ? 'Current' : 'Set Current' }}</button>
-            <button class="button button-secondary" type="button" [disabled]="state.target()?.id === build.id" (click)="select(build, 'target')">{{ state.target()?.id === build.id ? 'Target' : 'Set Target' }}</button>
+            <button class="button button-secondary" type="button" [disabled]="configurationId('current') === saved.id" (click)="select(saved, 'current')">{{ configurationId('current') === saved.id ? 'Current' : 'Set Current' }}</button>
+            <button class="button button-secondary" type="button" [disabled]="configurationId('target') === saved.id" (click)="select(saved, 'target')">{{ configurationId('target') === saved.id ? 'Target' : 'Set Target' }}</button>
           </div>
         </div>
       }

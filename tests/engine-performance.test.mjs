@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runCalculation, getEngineStats, clearCalculationCache, invalidateEngineIdentity, createReusableDockerExecutor } from '../src/engine/runner.ts';
+import { importBuild } from '../src/builds/importer.ts';
+import { resolveBuildVariant } from '../src/builds/variants.ts';
 
 const xml = readFileSync(new URL('./fixtures/simple.xml', import.meta.url), 'utf8');
 function setup(delay = 0) {
@@ -22,7 +24,7 @@ test('cache reuses equivalent requests and preserves descriptive names and isola
 });
 test('cache misses for calculation inputs and engine identity', async () => {
   const { options, calls } = setup();
-  const requests = [{ xml }, { xml: xml + ' ' }, { xml, customMods: '+10 to Life' }, { xml, combat: { enemyLevel: 90 } }];
+  const requests = [{ xml }, { xml: xml.replace('level="86"', 'level="87"') }, { xml, customMods: '+10 to Life' }, { xml, combat: { enemyLevel: 90 } }];
   for (const request of requests) await runCalculation(request, options);
   await runCalculation({ xml }, { ...options, engineIdentity: 'test-v2' });
   assert.equal(calls(), 5);
@@ -50,7 +52,7 @@ test('queue enforces the concurrency limit', async () => {
     active--;
     return { name: 'ok', metrics: {}, requestedMods: '', engine: { source: 'path-of-building', version: 'test' } };
   } } };
-  await Promise.all(Array.from({ length: 7 }, (_, i) => runCalculation({ xml: xml + i }, options)));
+  await Promise.all(Array.from({ length: 7 }, (_, i) => runCalculation({ xml: xml.replace('level="86"', `level="${86 + i}"`) }, options)));
   assert.equal(peak, 2);
 });
 test('LRU evicts the oldest result', async () => {
@@ -202,4 +204,61 @@ test('docker run cleanup retries when the container appears after the first remo
   } };
   await assert.rejects(runCalculation({ xml }, options), /calculation timed out/);
   assert.equal(removals, 2);
+});
+test('expired identity is revalidated once and its wait is measured', async () => {
+  clearCalculationCache();
+  const { options } = setup();
+  delete options.engineIdentity;
+  options.identityTtlMs = 0;
+  let inspections = 0;
+  options.engineProbe = { async inspectImage() { inspections++; await new Promise(resolve => setTimeout(resolve, 8)); return 'sha256:fixed'; }, async fingerprintSources() { return 'source'; } };
+  const first = await runCalculation({ xml }, options);
+  const second = await runCalculation({ xml }, options);
+  assert.equal(inspections, 2);
+  assert.ok(first.timings.identityMs >= 8);
+  assert.ok(second.timings.identityMs >= 8);
+});
+test('invalidation during execution returns to caller without repopulating old cache', async () => {
+  clearCalculationCache();
+  let finish, calls = 0;
+  const options = { docker: 'test', image: 'image', pobRoot: 'root', engineIdentity: 'v1', executor: { identity: 'delayed', async execute() {
+    calls++;
+    if (calls === 1) await new Promise(resolve => { finish = resolve; });
+    return { name: 'ok', metrics: { Life: calls }, requestedMods: '', engine: { source: 'path-of-building', version: 'test' } };
+  } } };
+  const old = runCalculation({ xml }, options);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  invalidateEngineIdentity();
+  finish();
+  assert.equal((await old).metrics.Life, 1);
+  assert.equal(getEngineStats().entries, 0);
+  await runCalculation({ xml }, options);
+  assert.equal(calls, 2);
+});
+test('direct, selected and config alias requests share equivalent resolved build', async () => {
+  clearCalculationCache();
+  let calls = 0;
+  const options = { docker: 'test', image: 'image', pobRoot: 'root', engineIdentity: 'v1', executor: { identity: 'equivalence', async execute() {
+    calls++;
+    return { name: 'ok', metrics: { Life: 1 }, requestedMods: '', engine: { source: 'path-of-building', version: 'test' } };
+  } } };
+  const selection = { itemSet: '1', skillSet: '1', passiveTree: '1', configSet: '1' };
+  await runCalculation({ xml, name: 'direct' }, options);
+  await runCalculation({ xml, selections: selection, name: 'comparison' }, options);
+  const alias = await runCalculation({ xml, selections: { itemSet: '1', skillSet: '1', passiveTree: '1', config: '1' }, name: 'simulation' }, options);
+  assert.equal(calls, 1);
+  assert.equal(alias.name, 'simulation');
+});
+test('pre-resolved XML from comparison or simulation reuses the direct calculation', async () => {
+  clearCalculationCache();
+  let calls = 0;
+  const options = { docker: 'test', image: 'image', pobRoot: 'root', engineIdentity: 'v1', executor: { identity: 'equivalence-xml', async execute() {
+    calls++;
+    return { name: 'ok', metrics: {}, requestedMods: '', engine: { source: 'path-of-building', version: 'test' } };
+  } } };
+  const imported = importBuild(xml, 'xml');
+  const resolved = resolveBuildVariant(imported, imported.selection);
+  await runCalculation({ xml }, options);
+  await runCalculation({ xml: resolved.xml, selections: resolved.selection }, options);
+  assert.equal(calls, 1);
 });
