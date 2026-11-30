@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<title>Compass Core — experimento</title>
+<h1>Compass Core — harness experimental</h1>
+<p>Inspeção local de um artefato WASM em Web Worker. Este harness ainda não calcula métricas PoB.</p>
+<label>URL do WASM <input id="wasm" type="url" size="70" placeholder="/driver.wasm"></label>
+<button id="probe">Inspecionar runtime</button>
+<pre id="output"></pre>
+<script type="module">
+  const worker = new Worker('./worker.js', { type: 'module' });
+  const output = document.querySelector('#output');
+  worker.onmessage = ({ data }) => { output.textContent = JSON.stringify(data, null, 2); };
+  worker.onerror = event => { output.textContent = `Erro no Worker: ${event.message}`; };
+  document.querySelector('#probe').onclick = () => {
+    output.textContent = 'Carregando...';
+    worker.postMessage({ type: 'probe', url: document.querySelector('#wasm').value });
+  };
+</script>

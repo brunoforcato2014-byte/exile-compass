@@ -10,6 +10,7 @@ Estados em 30/11/2026. “Concluída” indica a entrega já integrada ou implem
 | 03.1: Engine Performance | Concluída | Implementar cache, deduplicação, limites e instrumentação do motor. |
 | 03.1.1: Build Confirmation | Concluída | Exigir confirmação antes de calcular uma build importada. |
 | 03.2: Linux Filesystem Performance | Concluída na branch | Incorporar PoB à imagem Linux e comprovar equivalência e desempenho; aguarda revisão e integração. |
+| 03.2.1: Compass Core Feasibility | Investigada na branch | Driver WASM e dados mapeados; cálculo client-side bloqueado por API headless ausente. Ver `compass-core-feasibility.md`. |
 | 03.3: Persistent PoB Worker | Condicional | Avaliar processo LuaJIT persistente apenas se a 03.2 mostrar ganho necessário e isolamento viável. |
 | 03.4: Game Identity & Visual Assets | Planejada | Organizar identidade do jogo e recursos visuais. |
 | 03.5: Build Comparison | Parcial | Ampliar a comparação estrutural e calculada já existente. |
