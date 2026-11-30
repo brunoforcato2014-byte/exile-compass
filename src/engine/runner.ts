@@ -25,7 +25,7 @@ export interface DockerIO {
 }
 export type EngineOptions = {
   docker: string; pobRoot: string; image: string; timeoutMs?: number; maxOutputBytes?: number;
-  maxConcurrent?: number; mode?: 'run' | 'exec'; cacheEnabled?: boolean;
+  maxConcurrent?: number; mode?: 'run' | 'exec' | 'image-run' | 'image-exec'; cacheEnabled?: boolean;
   cacheMaxEntries?: number; cacheMaxBytes?: number; engineIdentity?: string; executor?: EngineExecutor;
   engineProbe?: EngineProbe; identityTtlMs?: number; dockerIO?: DockerIO; cleanupTimeoutMs?: number;
 };
@@ -86,7 +86,8 @@ const defaultProbe: EngineProbe = {
 };
 async function identity(options: EngineOptions): Promise<ResolvedIdentity> {
   if (options.engineIdentity) return { key: hash(stable([options.engineIdentity, identityGeneration])), imageId: options.image, generation: identityGeneration };
-  const config = stable([options.docker, options.image, options.pobRoot, adapterDir]);
+  const embedded = options.mode === 'image-run' || options.mode === 'image-exec';
+  const config = stable([options.docker, options.image, embedded ? 'embedded' : options.pobRoot, embedded ? 'embedded' : adapterDir]);
   let entry = identities.get(config);
   if (entry?.value && performance.now() < entry.expiresAt) return entry.value;
   if (entry?.pending) return entry.pending;
@@ -97,8 +98,8 @@ async function identity(options: EngineOptions): Promise<ResolvedIdentity> {
   current.pending = (async () => {
     const probe = options.engineProbe ?? defaultProbe;
     const imageId = await probe.inspectImage(options);
-    const [sources, adapter] = await Promise.all([probe.fingerprintSources(options.pobRoot), readFile(adapterPath)]);
-    const value = { imageId, key: hash(stable([imageId, sources, hash(adapter), options.pobRoot, generation])), generation };
+    const [sources, adapter] = embedded ? [undefined, undefined] : await Promise.all([probe.fingerprintSources(options.pobRoot), readFile(adapterPath)]);
+    const value = { imageId, key: hash(stable(embedded ? [imageId, generation] : [imageId, sources, hash(adapter!), options.pobRoot, generation])), generation };
     if (generation === identityGeneration && identities.get(config) === current) {
       current.value = value;
       current.expiresAt = performance.now() + Math.max(0, options.identityTtlMs ?? 30_000);
@@ -133,7 +134,7 @@ export async function runCalculation(request: CalculationRequest, options: Engin
     effective = { ...request, xml: resolved.xml, selections: effectiveSelection };
   }
   const variantMs = performance.now() - started;
-  const executor = options.executor ?? (options.mode === 'exec' ? reusableExecutor : runExecutor);
+  const executor = options.executor ?? (options.mode === 'exec' ? reusableExecutor : options.mode === 'image-run' ? imageRunExecutor : options.mode === 'image-exec' ? reusableImageExecutor : runExecutor);
   const identityStarted = performance.now();
   const motor = await identity(options);
   const identityMs = performance.now() - identityStarted;
@@ -234,8 +235,14 @@ const runExecutor: EngineExecutor = { identity: 'docker-run-v1', async execute(r
   try { return await calculateDocker(request, options, args); }
   catch (error) { try { await removeRunContainer(options, name); } catch { stats.cleanupFailures++; } throw error; }
 } };
+const imageRunExecutor: EngineExecutor = { identity: 'docker-image-run-v1', async execute(request, options) {
+  const name = `exile-compass-${randomUUID()}`;
+  const args = ['run', '--rm', '--name', name, '-i', '-e', 'POB_ROOT=/pob', '-e', `LUA_PATH=${luaPath}`, '-w', '/pob/src', options.image, 'luajit', '/adapter/calculate-json.lua'];
+  try { return await calculateDocker(request, options, args); }
+  catch (error) { try { await removeRunContainer(options, name); } catch { stats.cleanupFailures++; } throw error; }
+} };
 type ContainerState = { name: string; identity: string; options: EngineOptions; controller: AbortController; retiring?: Promise<void> };
-export function createReusableDockerExecutor(): EngineExecutor {
+export function createReusableDockerExecutor(embedded = false): EngineExecutor {
   let containerState: ContainerState | undefined;
   let starting: Promise<ContainerState> | undefined;
   let stopping: Promise<void> | undefined;
@@ -252,7 +259,7 @@ export function createReusableDockerExecutor(): EngineExecutor {
   }
   async function ensureContainer(options: EngineOptions): Promise<{ state: ContainerState; startupMs: number }> {
     if (closing) throw new Error('PoB engine is shutting down');
-    const id = `${options.docker}|${options.image}|${options.pobRoot}|${adapterDir}|${options.engineIdentity ?? ''}`;
+    const id = embedded ? `${options.docker}|${options.image}|${options.engineIdentity ?? ''}` : `${options.docker}|${options.image}|${options.pobRoot}|${adapterDir}|${options.engineIdentity ?? ''}`;
     if (containerState?.identity === id && !containerState.controller.signal.aborted) return { state: containerState, startupMs: 0 };
     if (starting) { await starting.catch(() => undefined); return ensureContainer(options); }
     const started = performance.now();
@@ -262,7 +269,7 @@ export function createReusableDockerExecutor(): EngineExecutor {
       if (closing) throw new Error('PoB engine is shutting down');
       const name = `exile-compass-worker-${randomUUID()}`;
       try {
-        await dockerCommand(options, ['run', '-d', '--name', name, '-e', 'POB_ROOT=/pob', '-e', `LUA_PATH=${luaPath}`, '-v', `${options.pobRoot}:/pob:ro`, '-v', `${adapterDir}:/adapter:ro`, '-w', '/pob/src', options.image, 'sh', '-c', 'while :; do sleep 3600; done']);
+        await dockerCommand(options, ['run', '-d', '--name', name, '-e', 'POB_ROOT=/pob', '-e', `LUA_PATH=${luaPath}`, ...(embedded ? [] : ['-v', `${options.pobRoot}:/pob:ro`, '-v', `${adapterDir}:/adapter:ro`]), '-w', '/pob/src', options.image, 'sh', '-c', 'while :; do sleep 3600; done']);
         if (closing) throw new Error('PoB engine is shutting down');
         const state: ContainerState = { name, identity: id, options, controller: new AbortController() };
         containerState = state;
@@ -276,7 +283,7 @@ export function createReusableDockerExecutor(): EngineExecutor {
     try { return { state: await task, startupMs: performance.now() - started }; }
     finally { if (starting === task) starting = undefined; }
   }
-  return { identity: 'docker-exec-v2', async execute(request, options) {
+  return { identity: embedded ? 'docker-image-exec-v1' : 'docker-exec-v2', async execute(request, options) {
     const { state, startupMs } = await ensureContainer(options);
     try {
       const result = await calculateDocker(request, options, ['exec', '-i', state.name, 'luajit', '/adapter/calculate-json.lua'], state.name, startupMs, state.controller.signal);
@@ -297,5 +304,6 @@ export function createReusableDockerExecutor(): EngineExecutor {
   } };
 }
 const reusableExecutor = createReusableDockerExecutor();
-export async function shutdownEngine(): Promise<void> { await reusableExecutor.shutdown?.(); }
+const reusableImageExecutor = createReusableDockerExecutor(true);
+export async function shutdownEngine(): Promise<void> { await Promise.all([reusableExecutor.shutdown?.(), reusableImageExecutor.shutdown?.()]); }
 process.once('beforeExit', () => { void shutdownEngine(); });
