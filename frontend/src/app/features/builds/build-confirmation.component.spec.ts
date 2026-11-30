@@ -62,6 +62,43 @@ describe('Build Manager confirmation', () => {
     expect(state.currentName()).toBe('My Slayer');
     expect(state.builds()[0].name).toBe('My Slayer');
   });
+  it('synchronizes both role names when they reference the same saved configuration', () => {
+    confirmed('current');
+    component.select(state.builds()[0], 'target');
+    component.edit('current');
+    component.nameChanged('current', 'Shared Slayer');
+    component.confirm('current');
+    expect(calculations.length).toBe(1);
+    expect(state.currentName()).toBe('Shared Slayer');
+    expect(state.targetName()).toBe('Shared Slayer');
+    expect(state.builds()[0].name).toBe('Shared Slayer');
+  });
+  it('does not rename a role that references another saved configuration', () => {
+    confirmed('current', 'A');
+    confirmed('target', 'B');
+    const targetName = state.targetName();
+    component.edit('current');
+    component.nameChanged('current', 'Only Current');
+    component.confirm('current');
+    expect(state.targetName()).toBe(targetName);
+  });
+  it('accepts the backend default passive tree when no specs are listed and hides its selector', () => {
+    component.importBuild('<PathOfBuilding/>', 'current');
+    imports[0].next({ ...build('no-specs'), passiveTreeSpecs: [] });
+    expect(state.currentDraft()?.selection.passiveTree).toBe('1');
+    const fixture = TestBed.createComponent(BuildsComponent);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelectorAll('select').length).toBe(3);
+    component.confirm('current');
+    expect(calculations.length).toBe(1);
+  });
+  it('still requires valid item, skill and config sets', () => {
+    component.importBuild('<PathOfBuilding/>', 'current');
+    imports[0].next({ ...build('missing-item'), itemSets: [], passiveTreeSpecs: [] });
+    component.confirm('current');
+    expect(calculations.length).toBe(0);
+    expect(component.fieldError.current()).toContain('itemSet');
+  });
   it('cancel and calculation failure preserve the confirmed build and draft', () => {
     confirmed();
     component.startReplace('current');

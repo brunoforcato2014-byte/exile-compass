@@ -61,6 +61,10 @@ export class BuildsComponent {
     for (const key of variantKeys) {
       const values = (build[lists[key]] as any[] | undefined) ?? [];
       const original = build.selection?.[key];
+      if (key === 'passiveTree' && values.length === 0) {
+        result.passiveTree = original || '1';
+        continue;
+      }
       result[key] = values.some(item => String(item.id) === String(original)) ? original : values[0]?.id === undefined ? undefined : String(values[0].id);
     }
     return result;
@@ -110,6 +114,7 @@ export class BuildsComponent {
     const name = draft.name.trim();
     if (!name || name.length > 120) { this.fieldError[role].set('Build name must contain 1 to 120 characters.'); return; }
     for (const key of variantKeys) {
+      if (key === 'passiveTree' && this.available(draft, key).length === 0) continue;
       if (!this.available(draft, key).some(item => String(item.id) === draft.selection[key])) {
         this.fieldError[role].set(`Select a valid ${key}.`);
         return;

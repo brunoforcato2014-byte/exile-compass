@@ -46,18 +46,18 @@
               <input [ngModel]="pending.name" (ngModelChange)="nameChanged(role, $event)" [disabled]="pending.status === 'calculating'" maxlength="120" />
             </label>
             <div class="variant-grid">
-              <label>Item Set<select [ngModel]="pending.selection.itemSet" (ngModelChange)="variantChanged(role, 'itemSet', $event)" [disabled]="pending.status === 'calculating'">
+              @if (available(pending, 'itemSet').length) { <label>Item Set<select [ngModel]="pending.selection.itemSet" (ngModelChange)="variantChanged(role, 'itemSet', $event)" [disabled]="pending.status === 'calculating'">
                 @for (item of available(pending, 'itemSet'); track item.id) { <option [value]="item.id">{{ item.name || item.id }}</option> }
-              </select></label>
-              <label>Skill Set<select [ngModel]="pending.selection.skillSet" (ngModelChange)="variantChanged(role, 'skillSet', $event)" [disabled]="pending.status === 'calculating'">
+              </select></label> }
+              @if (available(pending, 'skillSet').length) { <label>Skill Set<select [ngModel]="pending.selection.skillSet" (ngModelChange)="variantChanged(role, 'skillSet', $event)" [disabled]="pending.status === 'calculating'">
                 @for (item of available(pending, 'skillSet'); track item.id) { <option [value]="item.id">{{ item.name || item.id }}</option> }
-              </select></label>
-              <label>Passive Tree<select [ngModel]="pending.selection.passiveTree" (ngModelChange)="variantChanged(role, 'passiveTree', $event)" [disabled]="pending.status === 'calculating'">
+              </select></label> }
+              @if (available(pending, 'passiveTree').length) { <label>Passive Tree<select [ngModel]="pending.selection.passiveTree" (ngModelChange)="variantChanged(role, 'passiveTree', $event)" [disabled]="pending.status === 'calculating'">
                 @for (item of available(pending, 'passiveTree'); track item.id) { <option [value]="item.id">{{ item.name || item.id }}</option> }
-              </select></label>
-              <label>Config Set<select [ngModel]="pending.selection.configSet" (ngModelChange)="variantChanged(role, 'configSet', $event)" [disabled]="pending.status === 'calculating'">
+              </select></label> }
+              @if (available(pending, 'configSet').length) { <label>Config Set<select [ngModel]="pending.selection.configSet" (ngModelChange)="variantChanged(role, 'configSet', $event)" [disabled]="pending.status === 'calculating'">
                 @for (item of available(pending, 'configSet'); track item.id) { <option [value]="item.id">{{ item.name || item.id }}</option> }
-              </select></label>
+              </select></label> }
             </div>
             <p class="draft-hint">ⓘ Configure your build before starting the calculation.</p>
             @if (fieldError[role]() || pending.error) { <p class="field-error" role="alert">{{ fieldError[role]() || pending.error }}</p> }

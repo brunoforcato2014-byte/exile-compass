@@ -127,7 +127,9 @@ export class AppState {
   saveName(role: BuildRole, name: string) {
     const id = (role === 'current' ? this.currentConfigurationId : this.targetConfigurationId)();
     const normalized = name.trim();
-    (role === 'current' ? this.currentName : this.targetName).set(normalized);
+    if (id && this.currentConfigurationId() === id) this.currentName.set(normalized);
+    if (id && this.targetConfigurationId() === id) this.targetName.set(normalized);
+    if (!id) (role === 'current' ? this.currentName : this.targetName).set(normalized);
     if (id) this.builds.update(items => items.map(item => item.id === id ? { ...item, name: normalized } : item));
     this.cancelDraft(role);
   }
