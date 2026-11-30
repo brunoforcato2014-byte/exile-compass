@@ -1,0 +1,2 @@
+import { Component, input } from '@angular/core';
+@Component({selector:'app-stat-card',standalone:true,template:`<article class="card stat"><span>{{label()}}</span><strong>{{value() ?? '—'}}</strong><small>{{available() ? hint() : 'Unavailable from PoB'}}</small></article>`}) export class StatCard { label=input(''); value=input<string|number>(); hint=input('PoB calculated'); available=input(true) }

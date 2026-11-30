@@ -1,0 +1,2 @@
+import { Component, input, output } from '@angular/core'; import { Build } from '../core/models';
+@Component({selector:'app-build-selector',standalone:true,template:`<label>{{label()}}<select (change)="changed.emit($any($event.target).value)"><option value="">Select build</option>@for (b of builds(); track b.id) {<option [value]="b.id">{{b.className||'Unknown'}} / {{b.ascendancy||'—'}} · {{b.level||'—'}}</option>}</select></label>`}) export class BuildSelector { builds=input<Build[]>([]); label=input('Build'); changed=output<string>() }

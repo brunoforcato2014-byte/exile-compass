@@ -1,0 +1,3 @@
+import { Injectable, computed, signal } from '@angular/core';
+import { Build, Calculation, VariantSelection } from './models';
+@Injectable({providedIn:'root'}) export class AppState { builds=signal<Build[]>([]); current=signal<Build|null>(null); target=signal<Build|null>(null); currentSelection=signal<VariantSelection>({}); targetSelection=signal<VariantSelection>({}); currentCalculation=signal<Calculation|null>(null); targetCalculation=signal<Calculation|null>(null); loading=signal(false); error=signal(''); notice=signal(''); hasBuilds=computed(()=>this.builds().length>0); addBuild(b:Build){this.builds.update(v=>[...v.filter(x=>x.id!==b.id),b])} setError(e:string){this.error.set(e);this.loading.set(false)} }

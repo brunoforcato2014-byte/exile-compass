@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { importBuild, MAX_XML_INPUT } from '../src/builds/importer.ts';
+import { compareBuilds } from '../src/builds/compare.ts';
+import { resolveBuildVariant } from '../src/builds/variants.ts';
+const xml=readFileSync(new URL('./fixtures/simple.xml',import.meta.url),'utf8');
+test('imports real PoB XML and preserves original XML',()=>{const b=importBuild(xml); assert.equal(b.rawXml,xml); assert.ok(b.itemCatalog.length>0); assert.ok(b.itemSets.length>0);});
+test('preserves active variants from imported XML',()=>{const b=importBuild(xml); assert.equal(b.selection.itemSet,'1'); assert.equal(b.selection.skillSet,'1'); assert.equal(b.selection.configSet,'1'); assert.equal(b.selection.passiveTree,'1');});
+test('self comparison has no structural differences',()=>{const b=importBuild(xml); assert.equal(compareBuilds(b,b).identical,true);});
+test('variant selection validates identifiers and preserves source',()=>{const b=importBuild(xml); const r=resolveBuildVariant(b,b.selection); assert.ok(r.xml.includes('activeItemSet="1"')); assert.equal(r.build.rawXml,b.rawXml);});
+test('rejects malformed and oversized XML',()=>{assert.throws(()=>importBuild('<PathOfBuilding>'),/Malformed/); assert.throws(()=>importBuild('x'.repeat(MAX_XML_INPUT+1)),/size limit/);});
