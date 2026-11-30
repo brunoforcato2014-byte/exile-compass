@@ -55,7 +55,7 @@ function stable(value: unknown): string {
   return JSON.stringify(value);
 }
 const execFileAsync = promisify(execFile);
-async function fingerprintSources(root: string): Promise<string> {
+export async function fingerprintSources(root: string): Promise<string> {
   const digest = createHash('sha256');
   const relevant = new Set(['.lua', '.json', '.xml', '.txt', '.dat', '.csv']);
   async function walk(path: string): Promise<void> {
@@ -64,7 +64,7 @@ async function fingerprintSources(root: string): Promise<string> {
     for (const entry of entries) {
       const child = join(path, entry.name);
       if (entry.isDirectory()) await walk(child);
-      else if (entry.isFile() && relevant.has(extname(entry.name).toLowerCase())) {
+      else if (entry.isFile() && (relevant.has(extname(entry.name).toLowerCase()) || (/[/\\]Data[/\\]TimelessJewelData[/\\]/i.test(child) && /\.(zip|zip\.part\d+|bin)$/i.test(entry.name)))) {
         digest.update(child);
         const stream = createReadStream(child);
         for await (const chunk of stream) digest.update(chunk);
