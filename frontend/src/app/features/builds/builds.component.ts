@@ -3,6 +3,8 @@ import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
 import { AppState, BuildRole } from '../../core/app-state.service';
 import { Build, BuildDraft, SavedBuild, VariantSelection } from '../../core/models';
+import { CalculationService } from '../../core/calculation.service';
+import { Subscription } from 'rxjs';
 
 type VariantKey = keyof VariantSelection;
 const variantKeys: VariantKey[] = ['itemSet', 'skillSet', 'passiveTree', 'configSet'];
@@ -17,6 +19,8 @@ const lists: Record<VariantKey, keyof Build> = { itemSet: 'itemSets', skillSet: 
 export class BuildsComponent {
   state = inject(AppState);
   private api = inject(ApiService);
+  readonly calculationEngine = inject(CalculationService);
+  private readonly active: Partial<Record<BuildRole, Subscription>> = {};
   readonly roles: BuildRole[] = ['current', 'target'];
   readonly text = { current: this.state.currentText, target: this.state.targetText };
   readonly fieldError = { current: signal(''), target: signal('') };
@@ -36,6 +40,7 @@ export class BuildsComponent {
     if (draft.status === 'calculating') return 'Calculating…';
     if (draft.kind === 'import') return 'Finish & Calculate';
     const selectionChanged = variantKeys.some(key => draft.selection[key] !== (role === 'current' ? this.state.currentSelection : this.state.targetSelection)()[key]);
+    if (!this.calculationEngine.compatible(this.calculation(role))) return 'Calculate with selected engine';
     return selectionChanged ? 'Apply & Calculate' : draft.name.trim() !== this.name(role) ? 'Save Changes' : 'Cancel';
   }
 
@@ -48,6 +53,8 @@ export class BuildsComponent {
     this.state.beginEdit(role);
   }
   cancel(role: BuildRole) {
+    this.active[role]?.unsubscribe();
+    this.active[role] = undefined;
     this.fieldError[role].set('');
     this.state.cancelDraft(role);
   }
@@ -123,26 +130,29 @@ export class BuildsComponent {
     this.fieldError[role].set('');
     const previous = (role === 'current' ? this.state.currentSelection : this.state.targetSelection)();
     const changed = variantKeys.some(key => draft.selection[key] !== previous[key]);
-    if (draft.kind === 'edit' && !changed) {
+    if (draft.kind === 'edit' && !changed && this.calculationEngine.compatible(this.calculation(role))) {
       if (name !== this.name(role)) this.state.saveName(role, name);
       else this.state.cancelDraft(role);
       return;
     }
     const snapshot = Object.freeze({ build: structuredClone(draft.build), selection: Object.freeze({ ...draft.selection }), name });
     const revision = this.state.nextRevision(role);
+    const engineRevision = this.calculationEngine.revision();
     const draftRevision = this.state.draftRevision()[role];
     this.state.setDraftStatus(role, 'calculating');
     (role === 'current' ? this.state.currentCalculating : this.state.targetCalculating).set(true);
-    this.api.calculate(snapshot.build, snapshot.selection, snapshot.name).subscribe({
+    this.active[role] = this.calculationEngine.calculate(snapshot.build, snapshot.selection, snapshot.name).subscribe({
       next: result => {
-        if (!this.state.isCurrent(role, revision) || !this.state.isCurrentDraft(role, draftRevision)) return;
+        if (!this.state.isCurrent(role, revision) || !this.state.isCurrentDraft(role, draftRevision) ||
+          engineRevision !== this.calculationEngine.revision()) return;
         (role === 'current' ? this.state.currentCalculating : this.state.targetCalculating).set(false);
         this.state.promote(role, { ...draft, ...snapshot }, result);
       },
       error: error => {
-        if (!this.state.isCurrent(role, revision) || !this.state.isCurrentDraft(role, draftRevision)) return;
+        if (!this.state.isCurrent(role, revision) || !this.state.isCurrentDraft(role, draftRevision) ||
+          engineRevision !== this.calculationEngine.revision()) return;
         (role === 'current' ? this.state.currentCalculating : this.state.targetCalculating).set(false);
-        const message = error.error?.error || 'Calculation failed';
+        const message = error.error?.error || error.message || 'Calculation failed';
         this.state.setDraftStatus(role, 'failed', message);
         this.fieldError[role].set(message);
       }
@@ -150,6 +160,8 @@ export class BuildsComponent {
   }
   select(saved: SavedBuild, role: BuildRole) {
     this.fieldError[role].set('');
-    this.state.restore(role, saved);
+    if (this.calculationEngine.compatible(saved.calculation)) this.state.restore(role, saved);
+    else this.state.beginDraft(role, { build: saved.build, selection: { ...saved.selection },
+      name: saved.name, kind: 'import', status: 'draft' });
   }
 }

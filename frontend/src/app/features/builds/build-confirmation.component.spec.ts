@@ -4,6 +4,7 @@ import { AppState } from '../../core/app-state.service';
 import { ApiService } from '../../core/api.service';
 import { Build, Calculation } from '../../core/models';
 import { BuildsComponent } from './builds.component';
+import { CalculationService } from '../../core/calculation.service';
 
 const variants = { itemSets: [{ id: '1', name: 'Default' }, { id: '2', name: 'Alternate' }], skillSets: [{ id: '1', name: 'Default' }], passiveTreeSpecs: [{ id: '1', name: 'Default' }], configSets: [{ id: '1', name: 'Default' }] };
 const build = (id: string): Build => ({ id, rawXml: '<PathOfBuilding/>', className: 'Duelist', ascendancy: 'Slayer', level: 100, selection: { itemSet: '1', skillSet: '1', passiveTree: '1', configSet: '1' }, ...variants });
@@ -18,6 +19,7 @@ describe('Build Manager confirmation', () => {
     calculate: () => { const subject = new Subject<Calculation>(); calculations.push(subject); return subject; },
   };
   beforeEach(() => {
+    localStorage.removeItem('exile-compass-calculation-engine');
     imports.length = 0; calculations.length = 0;
     TestBed.configureTestingModule({ providers: [AppState, { provide: ApiService, useValue: api }] });
     state = TestBed.inject(AppState);
@@ -111,6 +113,28 @@ describe('Build Manager confirmation', () => {
     component.cancel('current');
     expect(state.currentDraft()).toBeNull();
     expect(state.current()?.id).toBe('A');
+  });
+  it('switching engines invalidates active results while retaining saved configurations', () => {
+    confirmed('current');
+    const saved = state.builds()[0];
+    const engine = TestBed.inject(CalculationService);
+    engine.setMode('browser');
+    expect(state.currentCalculation()).toBeNull();
+    expect(state.currentDraft()?.build.id).toBe('A');
+    expect(state.builds()[0]).toBe(saved);
+    component.select(saved, 'target');
+    expect(state.target()).toBeNull();
+    expect(state.targetDraft()?.build.id).toBe('A');
+    expect(component.action('current')).toBe('Calculate with selected engine');
+  });
+  it('ignores a server response that arrives after switching to browser', () => {
+    imported('current', 'A');
+    component.confirm('current');
+    const engine = TestBed.inject(CalculationService);
+    engine.setMode('browser');
+    calculations[0].next({ metrics: { Life: 999 } });
+    expect(state.current()).toBeNull();
+    expect(state.currentDraft()?.status).toBe('draft');
   });
   it('keeps roles independent and drafts across component recreation', () => {
     confirmed('current', 'A');

@@ -5,6 +5,16 @@
     <p>Import, configure, then calculate each build when you are ready.</p>
   </header>
 
+  @if (calculationEngine.mode() === 'browser') {
+    <div class="card engine-status" role="status" aria-live="polite">
+      <strong>Compass Core (Experimental)</strong>
+      <span>{{ calculationEngine.browser.phase() }}</span>
+      @if (calculationEngine.browser.progress(); as download) {
+        @if (download.totalBytes) { <span>{{ format(download.loadedBytes) }} / {{ format(download.totalBytes) }} bytes · {{ download.asset }}</span> }
+      }
+    </div>
+  }
+
   <div class="grid two build-panels">
     @for (role of roles; track role) {
       <article class="card build-panel" [class.target]="role === 'target'">
@@ -61,6 +71,9 @@
             </div>
             <p class="draft-hint">ⓘ Configure your build before starting the calculation.</p>
             @if (fieldError[role]() || pending.error) { <p class="field-error" role="alert">{{ fieldError[role]() || pending.error }}</p> }
+            @if (pending.status === 'failed' && calculationEngine.mode() === 'browser') {
+              <button class="button button-secondary" type="button" (click)="calculationEngine.setMode('server')">Use Server instead</button>
+            }
             <div class="draft-actions">
               <button class="button button-secondary" type="button" (click)="cancel(role)">Cancel</button>
               <button class="button button-primary" type="button" [disabled]="pending.status === 'calculating'" (click)="confirm(role)">{{ action(role) }}</button>
@@ -76,6 +89,7 @@
             <span class="status">Calculated</span>
           </div>
           @if (calculation(role); as result) {
+            <p class="engine-origin">{{ result.engine?.strategy === 'browser' ? 'Browser · Compass Core' : 'Server · Path of Building' }} · {{ result.engine?.accuracy || 'legacy' }} · PoB {{ result.engine?.version || 'unknown' }} @if (result.engine?.distributionVersion) { · Runtime {{ result.engine?.distributionVersion }} }</p>
             <div class="panel-metrics">
               @if (result.metrics['CombinedDPS'] !== undefined) { <div><span>Combined DPS</span><strong>{{ format(result.metrics['CombinedDPS']) }}</strong></div> }
               @if (result.metrics['TotalEHP'] !== undefined) { <div><span>Effective HP</span><strong>{{ format(result.metrics['TotalEHP']) }}</strong></div> }
