@@ -22,7 +22,9 @@ end
 local result = {
   name = input.name or 'Exile Compass', metrics = output,
   requestedMods = input.customMods or '',
-  engine = { source = 'path-of-building', version = build.targetVersion }
+  engine = { source = 'path-of-building', version = build.targetVersion,
+    accuracy = input.accurateTimeless and 'corrected' or 'legacy',
+    cacheIdentity = 'pob:' .. tostring(build.targetVersion) .. ':' .. (input.accurateTimeless and 'corrected' or 'legacy') }
 }
 if input.traceFiles then
   local function keys(tableValue)

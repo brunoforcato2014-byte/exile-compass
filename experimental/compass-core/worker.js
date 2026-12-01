@@ -5,33 +5,58 @@ let runtime;
 let ready = false;
 let manifest;
 let store;
+let distributionBase;
 let queue = Promise.resolve();
-const artifactBase = '/compass-core-build/dist/';
+const defaultBase = '/compass-core-build/dist/';
 
-async function initialize() {
-  if (ready) return { ready: true, reused: true };
+function progress(id, phase, details = {}) {
+  self.postMessage({ id, type: 'progress', phase, ...details });
+}
+
+async function locateDistribution(assetBase) {
+  const root = new URL(assetBase || defaultBase, self.location.href);
+  if (!root.pathname.endsWith('/')) root.pathname += '/';
+  if (!assetBase || root.pathname.endsWith('/dist/')) return { base: root, expectedVersion: undefined };
+  const pointer = await fetch(new URL('latest.json', root), { cache: 'no-store' });
+  if (!pointer.ok) throw new Error(`Compass Core pointer HTTP ${pointer.status}`);
+  const { version } = await pointer.json();
+  if (!/^[a-f0-9]{20}$/.test(version)) throw new Error('Invalid Compass Core release version');
+  return { base: new URL(`${version}/`, root), expectedVersion: version };
+}
+
+async function initialize(id, assetBase) {
+  if (ready) return { ready: true, reused: true, distributionVersion: manifest.version };
   const started = performance.now();
-  const fresh = !runtime;
   const bootstrapPackages = [];
-  if (fresh) {
+  if (!runtime) {
     try {
-      const response = await fetch(`${artifactBase}manifest.json`, { cache: 'no-store' });
+      progress(id, 'downloading-runtime');
+      const release = await locateDistribution(assetBase);
+      distributionBase = release.base;
+      const response = await fetch(new URL('manifest.json', distributionBase), { cache: 'no-store' });
       if (!response.ok) throw new Error(`Manifest HTTP ${response.status}`);
       manifest = await response.json();
-      if (manifest.schema !== 1 || !manifest.version) throw new Error('Invalid PoB manifest');
-      const assets = await loadRuntimeAssets(manifest, new URL(artifactBase, self.location.href));
-      const { default: createRuntime } = await import(`${artifactBase}compass.mjs`);
+      if (manifest.schema !== 1 || !manifest.version ||
+          release.expectedVersion && manifest.version !== release.expectedVersion) throw new Error('Invalid PoB manifest version');
+      const assets = await loadRuntimeAssets(manifest, distributionBase, fetch,
+        (name, loadedBytes, totalBytes) => progress(id, 'downloading-runtime', { asset: name, loadedBytes, totalBytes }));
+      const moduleUrl = URL.createObjectURL(new Blob([assets['compass.mjs']], { type: 'text/javascript' }));
+      let createRuntime;
+      try { ({ default: createRuntime } = await import(moduleUrl)); }
+      finally { URL.revokeObjectURL(moduleUrl); }
       let wasmBytes = assets['compass.wasm'];
       let dataBuffer = assets['compass.data'].buffer;
       runtime = await createRuntime({
-        locateFile: name => `${artifactBase}${name}`,
+        locateFile: name => new URL(name, distributionBase).href,
         getPreloadedPackage: () => dataBuffer,
         instantiateWasm: (imports, success) =>
           WebAssembly.instantiate(wasmBytes, imports).then(({ instance }) => success(instance)),
       });
       wasmBytes = undefined;
       dataBuffer = undefined;
-      store = await openPackageStore(manifest, new URL(artifactBase, self.location.href));
+      store = await openPackageStore(manifest, distributionBase, fetch,
+        (name, loadedBytes, totalBytes) => progress(id, 'loading-game-data', { asset: name, loadedBytes, totalBytes }));
+      progress(id, 'loading-game-data');
       bootstrapPackages.push(await store.load(runtime, 'game'));
       bootstrapPackages.push(await store.load(runtime, `tree-${manifest.defaultTree}`));
     } catch (error) {
@@ -39,9 +64,11 @@ async function initialize() {
       runtime = undefined;
       store = undefined;
       manifest = undefined;
+      distributionBase = undefined;
       throw error;
     }
   }
+  progress(id, 'initializing-engine');
   const status = runtime._compass_initialize();
   if (status !== 0) {
     const detail = runtime.cwrap('compass_last_error', 'string', [])();
@@ -52,36 +79,42 @@ async function initialize() {
   }
   ready = true;
   runtime.calculate = runtime.cwrap('compass_calculate', 'string', ['string']);
-  const assets = performance.getEntriesByType('resource')
-    .filter(entry => /compass\.(data|wasm)$/.test(entry.name))
-    .map(entry => ({ name: entry.name.split('/').at(-1), durationMs: entry.duration,
-      transferSize: entry.transferSize, decodedBodySize: entry.decodedBodySize }));
-  return { ready: true, reused: false, initializeMs: performance.now() - started,
-    wasmMemoryBytes: runtime._compass_memory_bytes?.() ?? null, bootstrapPackages, assets };
+  progress(id, 'ready');
+  return { ready: true, reused: false, distributionVersion: manifest.version,
+    initializeMs: performance.now() - started, bootstrapPackages,
+    wasmMemoryBytes: runtime._compass_memory_bytes?.() ?? null,
+    luaMemoryBytes: runtime._compass_lua_memory_bytes?.() ?? null };
 }
 
 async function handle(message) {
-  if (message.type === 'initialize') return initialize();
+  if (message.type === 'initialize') return initialize(message.id, message.assetBase);
   if (message.type === 'calculate') {
-    const initialization = await initialize();
+    const initialization = await initialize(message.id, message.assetBase);
     const packages = [];
-    for (const id of packagesForXml(message.request.xml, manifest)) packages.push(await store.load(runtime, id));
+    for (const packageId of packagesForXml(message.request.xml, manifest)) {
+      progress(message.id, 'loading-game-data');
+      packages.push(await store.load(runtime, packageId));
+    }
+    progress(message.id, 'calculating');
     const started = performance.now();
     const result = JSON.parse(runtime.calculate(JSON.stringify(message.request)));
     if (result.error) { ready = false; throw new Error(result.error); }
     return { result, ...initialization, packages, calculateMs: performance.now() - started,
-      wasmMemoryBytes: runtime._compass_memory_bytes?.() ?? null };
+      wasmMemoryBytes: runtime._compass_memory_bytes?.() ?? null,
+      luaMemoryBytes: runtime._compass_lua_memory_bytes?.() ?? null };
   }
   if (message.type === 'dispose') {
     runtime?._compass_dispose();
     runtime = undefined;
     ready = false;
     store = undefined;
+    manifest = undefined;
     return { disposed: true };
   }
   if (message.type === 'clearCache') {
     if (store) return { cleared: await store.clearCache() };
-    const response = await fetch(`${artifactBase}manifest.json`, { cache: 'no-store' });
+    const release = await locateDistribution(message.assetBase);
+    const response = await fetch(new URL('manifest.json', release.base), { cache: 'no-store' });
     if (!response.ok) throw new Error(`Manifest HTTP ${response.status}`);
     const current = await response.json();
     return { cleared: typeof caches !== 'undefined' && await caches.delete(`compass-core-v${current.version}`) };
@@ -92,6 +125,9 @@ async function handle(message) {
 self.onmessage = ({ data }) => {
   queue = queue.then(async () => {
     try { self.postMessage({ id: data.id, ok: true, ...await handle(data) }); }
-    catch (error) { self.postMessage({ id: data.id, ok: false, error: String(error) }); }
+    catch (error) {
+      progress(data.id, 'error', { message: String(error) });
+      self.postMessage({ id: data.id, ok: false, error: String(error) });
+    }
   });
 };

@@ -36,11 +36,36 @@ def tree_key(name):
 
 if len(sys.argv) > 2 and sys.argv[2] == 'finalize':
     manifest = json.loads((dist / 'manifest.json').read_text())
+    manifest.pop('version', None)
     for name in ('compass.mjs', 'compass.wasm', 'compass.data'):
         path = dist / name
         manifest['runtime'][name] = {'bytes': path.stat().st_size, 'sha256': digest(path)}
     manifest['version'] = hashlib.sha256(json.dumps(manifest, sort_keys=True).encode()).hexdigest()[:20]
     (dist / 'manifest.json').write_text(json.dumps(manifest, indent=2))
+    releases = work / 'releases'
+    releases.mkdir(exist_ok=True)
+    release = releases / manifest['version']
+    if not release.exists():
+        temporary = releases / (manifest['version'] + '.tmp')
+        if temporary.exists():
+            shutil.rmtree(temporary)
+        temporary.mkdir()
+        (temporary / 'packs').mkdir()
+        for artifact in [dist / name for name in manifest['runtime']]:
+            shutil.copyfile(artifact, temporary / artifact.name)
+        for entry in manifest['packages'].values():
+            artifact = dist / entry['path']
+            shutil.copyfile(artifact, temporary / entry['path'])
+        shutil.copyfile(dist / 'manifest.json', temporary / 'manifest.json')
+        temporary.rename(release)
+    for name, expected in list(manifest['runtime'].items()) + [
+        (entry['path'], entry) for entry in manifest['packages'].values()
+    ]:
+        if digest(release / name) != expected['sha256']:
+            raise SystemExit(f'Corrupt immutable release: {name}')
+    pointer = releases / 'latest.json.tmp'
+    pointer.write_text(json.dumps({'version': manifest['version']}))
+    pointer.replace(releases / 'latest.json')
     print(json.dumps({'version': manifest['version'], 'runtime': manifest['runtime']}))
     raise SystemExit(0)
 

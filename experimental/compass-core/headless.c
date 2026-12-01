@@ -69,6 +69,9 @@ static const char *failure(lua_State *L, const char *stage) {
 EMSCRIPTEN_KEEPALIVE const char *compass_last_error(void) { return result ? result : ""; }
 EMSCRIPTEN_KEEPALIVE int compass_stack_depth(void) { return state ? lua_gettop(state) : 0; }
 EMSCRIPTEN_KEEPALIVE size_t compass_memory_bytes(void) { return emscripten_get_heap_size(); }
+EMSCRIPTEN_KEEPALIVE size_t compass_lua_memory_bytes(void) {
+  return state ? (size_t)lua_gc(state, LUA_GCCOUNT, 0) * 1024 + lua_gc(state, LUA_GCCOUNTB, 0) : 0;
+}
 
 EMSCRIPTEN_KEEPALIVE int compass_initialize(void) {
   if (state) return 0;

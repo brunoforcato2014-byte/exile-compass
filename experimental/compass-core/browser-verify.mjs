@@ -41,13 +41,14 @@ async function compare(name, input, repeats = 1) {
   }
   for (let sample = 1; sample <= repeats; sample++) {
     const browserResult = await calculate({ ...input, name });
+    assert.equal(browserResult.result.engine.accuracy, 'legacy');
     const metricKeys = [...new Set([...Object.keys(browserResult.result.metrics), ...Object.keys(docker.metrics)])];
     const different = metricKeys.filter(key => browserResult.result.metrics[key] !== docker.metrics[key]);
     differences += different.length;
     console.log(JSON.stringify({ name, sample, metrics: metricKeys.length, differences: different,
       CombinedDPS: browserResult.result.metrics.CombinedDPS, FullDPS: browserResult.result.metrics.FullDPS,
       initializeMs: browserResult.initializeMs, calculateMs: browserResult.calculateMs,
-      wasmMemoryBytes: browserResult.wasmMemoryBytes,
+      wasmMemoryBytes: browserResult.wasmMemoryBytes, luaMemoryBytes: browserResult.luaMemoryBytes,
       assets: browserResult.assets, bootstrapPackages: browserResult.bootstrapPackages,
       packages: browserResult.packages }));
   }

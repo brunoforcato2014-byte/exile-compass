@@ -1,6 +1,8 @@
+import { readDownload } from './runtime-assets.js';
+
 const prefix = 'compass-core-v';
 
-export async function openPackageStore(manifest, base, fetcher = fetch) {
+export async function openPackageStore(manifest, base, fetcher = fetch, progress = () => {}) {
   const cacheName = `${prefix}${manifest.version}`;
   let cache;
   try {
@@ -29,7 +31,7 @@ export async function openPackageStore(manifest, base, fetcher = fetch) {
     if (!response) {
       response = await fetcher(url);
       if (!response.ok) throw new Error(`Package ${id}: HTTP ${response.status}`);
-      bytes = new Uint8Array(await response.arrayBuffer());
+      bytes = await readDownload(response, (loaded, total) => progress(id, loaded, total));
       if (await sha256(bytes) !== entry.sha256) throw new Error(`Package ${id}: SHA-256 mismatch`);
       try { await cache?.put(url, new Response(bytes)); } catch { /* quota: use downloaded copy */ }
     }

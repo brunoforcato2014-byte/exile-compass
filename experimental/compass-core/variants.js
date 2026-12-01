@@ -16,14 +16,18 @@ export function resolveVariantXml(xml, selected = {}) {
   ];
   const selection = {};
   for (const [sectionName, entryName, attribute, key] of entries) {
-    const section = child(root, sectionName);
+    let section = child(root, sectionName);
+    if (!section && key === 'passiveTree') {
+      section = document.createElement('Tree');
+      root.appendChild(section);
+    }
     if (!section) throw new Error(`${sectionName} section missing`);
     const options = [...section.children].filter(element => element.tagName === entryName);
     const value = String(selected[key] ?? (key === 'configSet' ? selected.config : undefined)
-      ?? section.getAttribute(attribute) ?? (key === 'passiveTree' ? '1' : ''));
+      ?? section.getAttribute(attribute) ?? (key === 'passiveTree' ? '1' : options[0]?.getAttribute('id') ?? ''));
     if (!value) throw new Error(`${key} selection is required`);
-    const known = options.some((element, index) => (element.getAttribute('id') ?? String(index + 1)) === value);
-    if (options.length && !known) throw new Error(`Unknown ${key}: ${value}`);
+    const known = options.some((element, index) => (key === 'passiveTree' ? String(index + 1) : element.getAttribute('id') ?? '') === value);
+    if ((!known && options.length) || (!options.length && key !== 'passiveTree')) throw new Error(`Unknown ${key}: ${value}`);
     section.setAttribute(attribute, value);
     selection[key] = value;
   }

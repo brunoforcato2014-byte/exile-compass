@@ -11,6 +11,10 @@ try {
   const request = { xml: b, name: 'B', accurateTimeless: true };
   const wasm = JSON.parse(calculate(JSON.stringify(request)));
   if (wasm.error) throw new Error(wasm.error);
+  const wasmLegacy = JSON.parse(calculate(JSON.stringify({ xml: b, name: 'B', accurateTimeless: false })));
+  if (wasmLegacy.error || wasm.engine.accuracy !== 'corrected' ||
+    wasmLegacy.engine.accuracy !== 'legacy' ||
+    wasm.engine.cacheIdentity === wasmLegacy.engine.cacheIdentity) throw new Error('Timeless accuracy identities are not isolated');
   const corrected = await runTimelessReference(request);
   const legacy = await runCalculation({ xml: b, name: 'B' }, {
     docker: 'docker', pobRoot: 'D:/Meu/compass-core-build/pob',
@@ -19,7 +23,8 @@ try {
   const keys = [...new Set([...Object.keys(wasm.metrics), ...Object.keys(corrected.metrics)])];
   const mismatch = keys.filter(key => wasm.metrics[key] !== corrected.metrics[key]);
   const corrections = keys.filter(key => corrected.metrics[key] !== legacy.metrics[key]);
-  console.log(JSON.stringify({ keys: keys.length, wasmVsCorrectedDifferences: mismatch,
+  console.log(JSON.stringify({ keys: keys.length, accuracyKeys: [wasmLegacy.engine.cacheIdentity, wasm.engine.cacheIdentity],
+    wasmVsCorrectedDifferences: mismatch,
     correctedVsLegacyDifferences: corrections,
     CombinedDPS: [wasm.metrics.CombinedDPS, corrected.metrics.CombinedDPS, legacy.metrics.CombinedDPS],
     FullDPS: [wasm.metrics.FullDPS, corrected.metrics.FullDPS, legacy.metrics.FullDPS] }));

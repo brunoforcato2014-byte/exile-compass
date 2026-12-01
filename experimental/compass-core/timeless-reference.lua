@@ -35,5 +35,6 @@ for key, value in pairs(build.calcsTab.mainOutput or {}) do
   if type(value) == 'number' then output[key] = value end
 end
 io.write(json.encode({ name = input.name or 'Exile Compass', metrics = output,
-  requestedMods = input.customMods or '', engine = { source = 'path-of-building', version = build.targetVersion } }))
+  requestedMods = input.customMods or '', engine = { source = 'path-of-building', version = build.targetVersion,
+    accuracy = 'corrected', cacheIdentity = 'pob:' .. tostring(build.targetVersion) .. ':corrected' } }))
 print = originalPrint
