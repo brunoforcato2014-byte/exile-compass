@@ -1,0 +1,4 @@
+.portrait{width:76px;height:76px;flex:none;overflow:hidden;border:1px solid rgba(197,165,106,.55);border-radius:9px;background:radial-gradient(circle at 50% 15%,rgba(197,165,106,.18),transparent 65%),#10141b;box-shadow:inset 0 0 20px #080b10;color:var(--accent)}
+.portrait.defense{border-color:rgba(131,175,218,.6);color:var(--defense)}
+.portrait.large{width:106px;height:106px}
+app-game-image{width:100%;height:100%}

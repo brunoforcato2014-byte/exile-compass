@@ -1,4 +1,4 @@
-export interface Build { id:string; className?:string; ascendancy?:string; level?:number; rawXml?:string; selection?:VariantSelection; itemCatalog?:any[]; itemSets?:any[]; skillSets?:any[]; passiveTreeSpecs?:any[]; configSets?:any[]; items?:any[]; gems?:any[]; warnings?:string[] }
+export interface Build { id:string; className?:string; ascendancy?:string; level?:number; rawXml?:string; raw?:any; selection?:VariantSelection; itemCatalog?:any[]; itemSets?:any[]; skillSets?:any[]; passiveTreeSpecs?:any[]; configSets?:any[]; items?:any[]; gems?:any[]; warnings?:string[] }
 export interface VariantSelection { itemSet?:string; skillSet?:string; passiveTree?:string; configSet?:string }
 export interface Calculation { metrics:Record<string,number>; engine?:{version?:string|null; source?:string; strategy?:'server'|'browser'; accuracy?:'legacy'|'corrected'; distributionVersion?:string; cacheIdentity?:string}; selection?:VariantSelection }
 export interface BuildDraft { build:Build; selection:VariantSelection; name:string; kind:'import'|'edit'; status:'draft'|'calculating'|'failed'; error?:string }

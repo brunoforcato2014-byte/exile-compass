@@ -1,8 +1,8 @@
 import { Build, VariantSelection } from './models';
 
 type RawNode = { name: string; attributes: Record<string, string>; children: RawNode[]; text?: string };
-export type Equipment = { slot: string; name: string; base?: string; rarity: string; modifiers: string[]; icon: string };
-export type GemGroup = { slot: string; label?: string; enabled: boolean; gems: { name: string; kind: 'skill' | 'support'; level?: string; quality?: string; enabled: boolean }[] };
+export type Equipment = { slot: string; name: string; base?: string; rarity: string; modifiers: string[] };
+export type GemGroup = { slot: string; label?: string; enabled: boolean; main: boolean; gems: { name: string; id?: string; kind: 'skill' | 'support'; level?: string; quality?: string; enabled: boolean; main: boolean }[] };
 
 const children = (node: RawNode | undefined, name: string) => node?.children?.filter(child => child.name === name) ?? [];
 const lines = (value?: string) => (value ?? '').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
@@ -17,33 +17,27 @@ export function equipmentFor(build: Build, selection: VariantSelection): Equipme
     const text = lines(item.raw?.text);
     const rarity = text.find((line: string) => line.startsWith('Rarity:'))?.slice(7).trim().toUpperCase() ?? 'UNKNOWN';
     const name = item.name || text[1] || text[0] || 'Unnamed item';
-    const base = item.baseName || text[2];
+    const candidate = item.baseName || text[2];
+    const flaskBase = name.match(/\b(?:[A-Z][a-z]+ (?:Life |Mana |Hybrid )?Flask)\b/)?.[0];
+    const base = rarity === 'NORMAL' ? name : candidate && !nonMod.test(candidate) ? candidate : flaskBase;
     const description = new Set([name, base, text[0]]);
     const modifiers = text.filter((line: string) => !description.has(line) && !nonMod.test(line) && !/^[-]+$/.test(line) && !/^\d+$/.test(line));
-    return [{ slot: slot.attributes['name'] || 'Unknown slot', name, base, rarity, modifiers, icon: slotIcon(slot.attributes['name'] ?? '') }];
+    return [{ slot: slot.attributes['name'] || 'Unknown slot', name, base, rarity, modifiers }];
   });
 }
 
 export function gemGroupsFor(build: Build, selection: VariantSelection): GemGroup[] {
   const set = build.skillSets?.find(value => String(value.id) === selection.skillSet);
-  return children(set?.raw, 'Skill').map(group => ({
+  const mainSocketGroup = build.raw?.children?.find((node: RawNode) => node.name === 'Build')?.attributes?.['mainSocketGroup'];
+  return children(set?.raw, 'Skill').map((group, index) => ({
     slot: group.attributes['slot'] || 'Unassigned', label: group.attributes['label'] || undefined,
-    enabled: group.attributes['enabled'] !== 'false',
-    gems: children(group, 'Gem').map(gem => ({
+    enabled: group.attributes['enabled'] !== 'false', main: mainSocketGroup === String(index + 1),
+    gems: children(group, 'Gem').map((gem, gemIndex) => ({
       name: gem.attributes['nameSpec'] || gem.attributes['skillId'] || 'Unnamed gem',
+      id: gem.attributes['gemId'],
       kind: /SupportGem/i.test(gem.attributes['gemId'] ?? '') || /^Support/.test(gem.attributes['skillId'] ?? '') ? 'support' as const : 'skill' as const,
       level: gem.attributes['level'], quality: gem.attributes['quality'], enabled: gem.attributes['enabled'] !== 'false',
+      main: mainSocketGroup === String(index + 1) && Number(group.attributes['mainActiveSkill'] || '1') === gemIndex + 1,
     })),
   })).filter(group => group.gems.length);
-}
-
-export function slotIcon(slot: string): string {
-  if (/weapon|shield|quiver/i.test(slot)) return '⚔';
-  if (/helmet|head/i.test(slot)) return '♜';
-  if (/body|armour/i.test(slot)) return '⬡';
-  if (/gloves|arm/i.test(slot)) return '✥';
-  if (/boots|leg/i.test(slot)) return '⌁';
-  if (/flask/i.test(slot)) return '◈';
-  if (/ring|amulet|belt/i.test(slot)) return '◇';
-  return '◆';
 }

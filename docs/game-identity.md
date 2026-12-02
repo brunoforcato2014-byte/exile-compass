@@ -1,13 +1,21 @@
 # Game Identity & Visual Assets
 
-Os cards Current e Target e o Overview usam `BuildIdentity` e `CharacterPortrait` para apresentar nome da build, classe, ascendência e nível quando disponíveis. O retrato é um sigilo vetorial tipográfico criado com CSS e letras de classe, com fallback `?` para classes ausentes ou desconhecidas. O tom da Target segue a cor de defesa existente.
+`BuildIdentity` e `CharacterPortrait` mostram nome da build, classe, ascendência e nível. O retrato da ascendência confirmada vem do PoB local. O Overview dá mais espaço ao retrato e reduz a altura dos cards de atributos; a paleta e a navegação existentes permanecem.
 
-`GameLoadout` mostra os slots equipados do `itemSet` confirmado e os grupos de `skillSet` confirmados. `game-identity.ts` lê somente o catálogo e os nós importados do PoB. Cada grupo `Skill` representa uma conexão; grupos no mesmo slot permanecem separados. Gemas de suporte são identificadas pelo `gemId` ou `skillId`; estados desabilitados são preservados. Raridade e modificadores são extraídos do texto original do item. O tooltip pode ser acessado por foco de teclado.
+`GameLoadout` usa o `itemSet` e `skillSet` confirmados. A arma, capacete, armadura, luvas e botas ficam em slots fixos. Acessórios, flasks e jewels aparecem em faixas separadas. O nome e a base são lidos do texto importado; flasks sem linha de base explícita são identificados pelo tipo presente no próprio nome. O tooltip mostra os modificadores originais, sem recalcular valores. A raridade controla moldura e título.
 
-## Origem e permissões
+Cada `Skill` do conjunto importado permanece um grupo de links separado. `mainSocketGroup` e `mainActiveSkill` do XML apontam o grupo e a gema principal. Nível, qualidade, ativação e tipo Skill/Support vêm dos atributos importados. A cor do contorno vem dos requisitos de atributos do catálogo local de gemas do PoB, independentemente do tipo Skill/Support.
 
-Os sigilos, molduras e símbolos de slots são arte vetorial/Unicode produzida para este projeto, sem imagens externas ou pacotes adicionais. As quatro capturas fornecidas no pedido foram usadas apenas como referência e não foram incorporadas, pois não há licença comprovada para redistribuí-las. Não há solicitações de imagens pela rede; todos os elementos visuais são renderizados localmente e sob demanda pelo Angular.
+## Assets e origem
+
+- Retratos e ícones de slot: `src/Assets/ascendants` e `src/Assets/icon_*.png` da instalação local de [Path of Building Community](https://github.com/PathOfBuildingCommunity/PathOfBuilding). São arte do jogo incluída no PoB, sob direitos da Grinding Gear Games; a licença do software PoB não foi tratada como licença de redistribuição da arte.
+- Mapeamento de nomes de bases e únicos para caminhos de arte: [poe-art](https://github.com/pobredux/poe-art), versão local registrada em `frontend/public/game-assets/art-map.json`. O resolvedor usa esses caminhos no [CDN oficial do Path of Exile](https://web.poecdn.com/). As imagens continuam sob direitos da Grinding Gear Games.
+- Cores de gemas: requisitos `reqStr`, `reqDex` e `reqInt` do `src/Data/Gems.lua` do PoB local. A transformação gera `gem-colors.json` privado.
+
+Execute `node scripts/sync-game-assets.mjs` em `frontend/` para preparar a instalação privada. Defina `POB_ASSETS_ROOT` se o PoB estiver fora do caminho local padrão. A pasta `frontend/public/game-assets/` está no `.gitignore` e não entra no repositório. A aplicação carrega os dois manifestos estáticos quando a visualização precisa deles, guarda URLs e falhas em cache durante a sessão e usa `loading="lazy"` para as imagens. O navegador pode usar seu cache HTTP para o CDN. Ícones sem correspondência usam o ícone de slot local; imagens indisponíveis mostram uma moldura neutra.
+
+O uso dos assets de terceiros está restrito ao desenvolvimento privado autorizado. O build Angular copia os arquivos privados presentes em `public/` para `dist/`; **não publique esse build sem revisar ou remover `game-assets/` e obter autorização de redistribuição aplicável**. Não há chamadas à API de cálculo para resolver imagens nem cálculos adicionais de métricas.
 
 ## Limitações
 
-Os sigilos não reproduzem retratos oficiais, e os símbolos de slot são genéricos. Não há ícones oficiais de itens ou gemas. O texto de itens do PoB não separa de forma confiável todos os tipos de modificador; o tooltip exibe as linhas de modificadores importadas, sem recalcular valores. Slots sem item e dados ausentes não recebem conteúdo inventado. O Overview mostra a variante Current confirmada; Target continua no Build Manager.
+O mapa de arte pode não cobrir itens especiais, alternate art e gemas concedidas por itens. As builds A e B têm exemplos desses casos; eles usam fallback. A disponibilidade das imagens do CDN depende da rede e do caminho permanecer válido. O Overview mostra a variante Current confirmada; Target permanece no Build Manager. As capturas anexadas ao pedido foram usadas apenas como referência e não foram incorporadas.

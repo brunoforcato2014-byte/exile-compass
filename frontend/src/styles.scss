@@ -35,6 +35,7 @@ label { display: grid; gap: 7px; color: var(--muted); font-size: 12px; }
 .notification.error { border-color: var(--negative); background: #2a1a1d; }
 .notification button { flex: 0 0 44px; width: 44px; height: 44px; min-height: 44px; padding: 0; background: transparent; border: 0; }
 .stat { min-height:126px; display:flex; flex-direction:column; justify-content:space-between; }
+.dashboard .stat{min-height:102px;padding:15px 18px}
 .stat > span { color:var(--muted); font-size:12px; font-weight:650; }
 .stat strong { color:var(--text); font-size:26px; letter-spacing:-.03em; }
 .stat small { color:var(--muted); font-size:11px; }

@@ -7,3 +7,4 @@ coverage/
 .env.*
 !.env.example
 benchmark-linux-runtime-results.json
+frontend/public/game-assets/
