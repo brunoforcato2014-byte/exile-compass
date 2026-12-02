@@ -19,4 +19,15 @@ describe('Calculation engine preference', () => {
     service.setMode('server');
     expect(service.compatible({ metrics: {}, engine: { strategy: 'server', accuracy: 'legacy' } })).toBe(true);
   });
+
+  it('keeps a matching browser result compatible while the worker is recycled', () => {
+    const service = TestBed.inject(CalculationService);
+    service.setMode('browser');
+    service.browser.distributionVersion.set('release-one');
+    service.browser.phase.set('not-initialized');
+    const result = { metrics: {}, engine: { strategy: 'browser' as const, accuracy: 'legacy' as const,
+      distributionVersion: 'release-one', cacheIdentity: 'browser:release-one:legacy' } };
+    expect(service.compatible(result)).toBe(true);
+    expect(service.compatible({ ...result, engine: { ...result.engine, distributionVersion: 'release-two' } })).toBe(false);
+  });
 });

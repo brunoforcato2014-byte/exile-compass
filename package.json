@@ -6,6 +6,8 @@
     "start": "tsx src/server.ts",
     "dev": "tsx watch src/server.ts",
     "dev:all": "node scripts/dev-all.mjs",
+    "dev:all:standalone": "npm run dev:standalone",
+    "dev:standalone": "node scripts/dev-standalone.mjs",
     "test": "tsx --test tests/*.test.mjs",
     "typecheck": "tsc --noEmit"
   },

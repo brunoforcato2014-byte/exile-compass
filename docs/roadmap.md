@@ -1,6 +1,6 @@
 # Exile Compass — roadmap
 
-Estados em 01/12/2026. “Concluída” indica a entrega já integrada ou implementada; “em validação” indica implementação existente com critérios de aceite pendentes; “planejada” indica etapa futura. As etapas não precisam ocorrer estritamente na ordem numérica quando já houver trabalho parcial.
+Estados em 02/12/2026. “Concluída” indica a entrega já integrada ou implementada; “em validação” indica implementação existente com critérios de aceite pendentes; “planejada” indica etapa futura. As etapas não precisam ocorrer estritamente na ordem numérica quando já houver trabalho parcial.
 
 | Sprint | Estado | Objetivo resumido |
 | --- | --- | --- |
@@ -12,7 +12,8 @@ Estados em 01/12/2026. “Concluída” indica a entrega já integrada ou implem
 | 03.2: Linux Filesystem Performance | Concluída e integrada | Incorporar PoB à imagem Linux e comprovar equivalência e desempenho. |
 | 03.2.1: Compass Core Feasibility | Prova de conceito funcional na branch | Lua WASM headless calcula A–B–A, mods e combate no navegador com equivalência ao Docker. Ver `compass-core-feasibility.md`. |
 | 03.2.2: Compass Core Optimization | Concluída na branch | Dados particionados, cache versionado, equivalência no navegador e limite experimental de memória. Ver `compass-core-optimization.md`. |
-| 03.2.3: Compass Core Angular Integration | Em validação na branch | Build Manager calcula Current e Target em Worker com seleção persistente em Settings; Docker segue padrão. Ver `compass-core-angular-integration.md`. |
+| 03.2.3: Compass Core Angular Integration | Concluída e integrada | Build Manager calcula Current e Target em Worker com seleção persistente em Settings; Docker segue padrão. Ver `compass-core-angular-integration.md`. |
+| 03.2.4: Standalone Browser Preview | Em validação na branch | Importação local e cálculo Angular sem API ou Docker, com build estático versionado. Ver `browser-standalone.md`. |
 | 03.3: Persistent Docker Worker | Suspensa | Retomar apenas se a arquitetura client-side não atender aos critérios de produção. |
 | 03.4: Game Identity & Visual Assets | Planejada | Organizar identidade do jogo e recursos visuais. |
 | 03.5: Build Comparison | Parcial | Ampliar a comparação estrutural e calculada já existente. |

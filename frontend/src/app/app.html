@@ -11,13 +11,16 @@
     <nav class="sidebar-nav" aria-label="Main navigation">
       @for (item of nav; track item[0]) {
         <a [routerLink]="'/' + item[0]" routerLinkActive="active" [attr.aria-label]="item[1]" [title]="collapsed() ? item[1] : ''">
-          <lucide-icon [img]="item[2]" [size]="17" /><span class="nav-label">{{ item[1] }}</span>
+          <lucide-icon [img]="item[2]" [size]="17" /><span class="nav-label">{{ item[1] }}{{ standalone && (item[0] === 'simulator' || item[0] === 'recommendations' || item[0] === 'comparison') ? ' · Server only' : '' }}</span>
         </a>
       }
     </nav>
-    <div class="engine" [attr.aria-label]="'Backend ' + health()">
+    <div class="engine" [attr.aria-label]="standalone ? 'Standalone browser mode' : 'Backend ' + health()">
+      @if (standalone) { <span class="engine-label">Standalone <b>Browser</b></span> }
+      @else {
       <span class="health-dot" [class.online]="health()==='online'" [class.offline]="health()==='offline'"></span>
       <span class="engine-label">Backend <b>{{ health()==='online' ? 'available' : health()==='offline' ? 'unavailable' : 'checking' }}</b></span>
+      }
     </div>
   </aside>
   <main>
