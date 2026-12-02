@@ -31,20 +31,31 @@ Antes de abrir o pull request, rode `npm run typecheck` e `npm test` na raiz. Pa
 
 ## Execução local
 
-```powershell
-# backend
-npm install
-npm run typecheck
-npm test
-npx tsx src/server.ts
+### Modo servidor (padrão)
 
-# frontend (in a second terminal)
+```powershell
+# terminal 1: API Node.js; cálculos exigem Docker configurado
+npm install
+npm run dev
+
+# terminal 2: Angular
 cd frontend
 npm install
 npm start
 ```
 
-The Angular standalone frontend uses Signals, HttpClient, Router, responsive SCSS and a custom dark Path of Exile inspired visual system. Development requests under `/api` are proxied to `http://localhost:3000`.
+Abra `http://localhost:4200/`. O modo servidor continua o padrão; requisições `/api` são encaminhadas à API em `localhost:3000`. Em Settings, o motor Browser continua disponível como opção experimental.
+
+### Modo standalone (preview)
+
+```powershell
+# na raiz, após instalar as dependências da raiz e de frontend/
+npm run dev:standalone
+```
+
+Abra `http://localhost:4202/`. Esse comando valida a release WASM em `D:/Meu/compass-core-build/releases`, gera o build estático Angular e o serve com os artefatos versionados. Não inicia a API Node.js nem usa Docker. Se a release estiver ausente ou incompleta, o comando termina com uma mensagem de diagnóstico antes de iniciar o servidor. Defina `COMPASS_CORE_RELEASES` para usar outra pasta de releases. Para gerar a release experimental, consulte [experimental/compass-core/README.md](experimental/compass-core/README.md). Reinicie o comando após alterar o código do frontend; esse servidor não faz rebuild automático.
+
+No standalone, importação e cálculo ocorrem no navegador. Comparação, simulador e recomendações ainda exigem o modo servidor. Para detalhes e evidências, consulte [docs/browser-standalone.md](docs/browser-standalone.md).
 
 The recommendation engine validates inputs, normalizes DPS/EHP/life/Maximum Hit Taken before scoring, uses percentage point deltas for resistances/block/hit chance, keeps unpriced recommendations separate, preserves equipment metadata, isolates candidate failures, applies combat configuration through the PoB adapter, and exposes cancellable local jobs at `/api/recommendations/jobs`.
 

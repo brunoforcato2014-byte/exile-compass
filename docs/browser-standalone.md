@@ -9,13 +9,11 @@ O build estático standalone inicia com Compass Core (`legacy`) como motor obrig
 ## Build e execução local
 
 ```powershell
-cd D:/Meu/exile-compass/frontend
-npm ci
-npm run build:standalone
-python -m http.server 4202 --directory D:/Meu/exile-compass/frontend/dist/frontend/browser
+cd D:/Meu/exile-compass
+npm run dev:standalone
 ```
 
-`build:standalone` exige uma release versionada existente em `D:/Meu/compass-core-build/releases` (ou `COMPASS_CORE_RELEASES`). O script copia a release apontada por `latest.json` para a saída estática e grava o sinalizador standalone no `runtime-config.js` da saída. O Worker verifica manifesto, versão e hashes antes de executar. O teste não inicia Node API nem Docker. Para executar a automação local com Chrome e Playwright instalado em `D:/Meu/compass-core-build`, use `node experimental/compass-core/standalone-verify.mjs` na raiz. A saída deve ser servida na raiz `/`; um servidor estático futuro precisa reescrever rotas Angular para `index.html`.
+`dev:standalone` valida a release versionada existente em `D:/Meu/compass-core-build/releases` (ou `COMPASS_CORE_RELEASES`) antes do build. O script verifica a presença e o tamanho dos 58 artefatos referenciados no manifesto, copia a release apontada por `latest.json` para a saída estática e grava o sinalizador standalone no `runtime-config.js` da saída. O Worker verifica manifesto, versão e hashes antes de executar. O comando serve o Angular em `localhost:4202`, com fallback de rota para `index.html`; não inicia Node API nem Docker. Para executar a automação local com Chrome e Playwright instalado em `D:/Meu/compass-core-build`, use `node experimental/compass-core/standalone-verify.mjs` na raiz. O servidor estático não faz rebuild automático.
 
 ## Evidência e limites
 
@@ -24,5 +22,7 @@ Em Chrome headless, a saída estática servida por Python calculou `simple.xml` 
 Na saída estática local da release `24d936a0a3b5c2afdf50`, todos os arquivos totalizaram **196,96 MiB**. Os cinco pacotes Abyss variaram de **26,32 a 28,42 MiB** cada, ultrapassando o limite de **25 MiB por arquivo** do Cloudflare Pages. Uma publicação futura deve colocar esses pacotes em R2 com URL versionada, ou subdividi-los mantendo o manifesto e hashes coerentes. O projeto não faz upload nem deploy nesta sprint. A saída gerada e os binários permanecem fora do Git. `__COMPASS_CORE_ASSET_BASE__` permite apontar o Worker a uma origem versionada diferente; é preciso configurar CORS, CSP, tipos MIME e cabeçalhos de cache na hospedagem futura.
 
 ## Verificações
+
+Revisão pontual: a decisão standalone é fixada no carregamento da página, inclusive quando a navegação Angular remove `?standalone=1`. O teste unitário exercita essa transição. O comando `dev:standalone` validou os 58 arquivos da release antes de iniciar; com uma pasta ausente, saiu com código 1 e mensagem indicando `latest.json`. No teste de navegador, toda rota `/api/` foi configurada para falhar, simulando backend indisponível. Mesmo assim, navegação Settings → Builds, importação e cálculo A/B, variante e Build Library passaram, com zero tentativas de `/api/` e três configurações salvas. O processo da API local que já estava ativo na máquina não foi usado pelo teste.
 
 `npm run typecheck` e `npm test` na raiz: **44 passaram, 4 opt-in ignorados**. `npx ngc -p tsconfig.app.json`, `npm test -- --watch=false` e `npm run build:standalone` no frontend: passaram; **28/28** testes frontend. Firefox, WebKit, persistência da Build Library entre recargas, Timeless corrigido e módulos de comparação/simulação/recomendação não foram validados no modo standalone. O modo `legacy` preserva a equivalência já aprovada; a correção experimental de Timeless continua separada.

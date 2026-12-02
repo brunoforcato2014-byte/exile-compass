@@ -8,6 +8,7 @@ const browser = await chromium.launch({ executablePath: 'C:/Program Files/Google
 const page = await browser.newPage();
 const apiRequests = [];
 const started = performance.now();
+await page.route('**/api/**', route => route.abort('failed'));
 page.on('request', request => {
   if (new URL(request.url()).pathname.startsWith('/api/')) apiRequests.push(request.url());
 });
@@ -31,6 +32,9 @@ try {
   await page.goto('http://localhost:4202/');
   await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Builds' }).click();
   assert.equal(await page.getByText('Standalone Browser').count(), 1);
+  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Settings' }).click();
+  assert.equal(await page.getByLabel('Calculation engine').inputValue(), 'browser');
+  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Builds' }).click();
   await confirm(0, a, '939,664');
   await confirm(1, b, '155,700,202');
   assert.equal(await page.locator('.library-row').count(), 2);
