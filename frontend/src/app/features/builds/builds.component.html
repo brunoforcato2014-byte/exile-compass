@@ -43,10 +43,7 @@
           </div>
         } @else if (draft(role); as pending) {
           <div class="build-summary">
-            <div>
-              <h4>{{ pending.build.className || 'Unknown class' }} <span>{{ pending.build.ascendancy || '' }}</span></h4>
-              <p>{{ pending.build.level ? 'Level ' + pending.build.level : 'Level unavailable' }}</p>
-            </div>
+            <app-build-identity [build]="pending.build" [name]="pending.name" [tone]="role === 'target' ? 'defense' : 'gold'" />
             <span class="status" [class.draft]="pending.status === 'draft'" [class.busy]="pending.status === 'calculating'" [class.failed]="pending.status === 'failed'">
               {{ pending.status === 'calculating' ? 'Calculating' : pending.status === 'failed' ? 'Calculation failed' : 'Draft' }}
             </span>
@@ -81,11 +78,7 @@
           </div>
         } @else if (build(role); as confirmed) {
           <div class="build-summary">
-            <div>
-              <h4>{{ confirmed.className || 'Unknown class' }} <span>{{ confirmed.ascendancy || '' }}</span></h4>
-              <p>{{ confirmed.level ? 'Level ' + confirmed.level : 'Level unavailable' }}</p>
-              <strong class="confirmed-name">{{ name(role) }}</strong>
-            </div>
+            <app-build-identity [build]="confirmed" [name]="name(role)" [tone]="role === 'target' ? 'defense' : 'gold'" />
             <span class="status">Calculated</span>
           </div>
           @if (calculation(role); as result) {

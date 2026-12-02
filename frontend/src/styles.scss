@@ -38,8 +38,10 @@ label { display: grid; gap: 7px; color: var(--muted); font-size: 12px; }
 .stat > span { color:var(--muted); font-size:12px; font-weight:650; }
 .stat strong { color:var(--text); font-size:26px; letter-spacing:-.03em; }
 .stat small { color:var(--muted); font-size:11px; }
-.loading { display:flex; align-items:center; gap:10px; padding:20px; border:1px solid var(--border); border-radius:var(--radius-md); color:var(--muted); background:var(--surface); }
+.loading { display:flex; align-items:center; gap:10px; padding:20px; border:1px solid var(--border); border-radius:var(--radius-md); color:var(--muted); background:linear-gradient(110deg,var(--surface) 30%,#252a31 50%,var(--surface) 70%); background-size:200% 100%; animation:loading-glow 2.5s ease-in-out infinite; }
 .loading span { width:16px; height:16px; border:2px solid var(--border); border-top-color:var(--accent); border-radius:50%; animation:spin .8s linear infinite; }
+@keyframes loading-glow { to { background-position-x:-200%; } }
+@media(prefers-reduced-motion:reduce){.loading,.loading span{animation:none}}
 @keyframes spin { to { transform:rotate(360deg); } }
 .error-state { padding:16px; border:1px solid var(--negative); border-radius:var(--radius-sm); color:var(--negative); background:#2a1a1d; }
 @media (max-width: 760px) { .content { padding: 22px 16px calc(100px + env(safe-area-inset-bottom)); } .grid.two { grid-template-columns: 1fr; } .content .hero { align-items: flex-start; flex-direction: column; } .notification-stack { top: max(12px, env(safe-area-inset-top)); } }

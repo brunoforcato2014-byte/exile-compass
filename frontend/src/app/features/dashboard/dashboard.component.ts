@@ -3,7 +3,9 @@ import { RouterLink } from '@angular/router';
 import { AppState } from '../../core/app-state.service';
 import { StatCard } from '../../shared/stat-card.component';
 import { LoadingState } from '../../shared/loading-state.component';
-@Component({selector:'app-dashboard', imports:[RouterLink,StatCard,LoadingState], templateUrl:'./dashboard.component.html', styleUrl:'./dashboard.component.scss'})
+import { BuildIdentity } from '../../shared/build-identity.component';
+import { GameLoadout } from './game-loadout.component';
+@Component({selector:'app-dashboard', imports:[RouterLink,StatCard,LoadingState,BuildIdentity,GameLoadout], templateUrl:'./dashboard.component.html', styleUrl:'./dashboard.component.scss'})
 export class DashboardComponent {
  state=inject(AppState);
  primaryMetrics=[{key:'CombinedDPS',label:'Combined DPS',hint:'Total damage per second'},{key:'TotalEHP',label:'Effective HP',hint:'Effective hit pool'},{key:'Life',label:'Life',hint:'Maximum life'},{key:'Armour',label:'Armour',hint:'Physical mitigation'}];

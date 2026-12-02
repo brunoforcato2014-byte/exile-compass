@@ -7,6 +7,7 @@ import { CalculationService } from '../../core/calculation.service';
 import { Subscription, defer, of } from 'rxjs';
 import { importBrowserBuild } from '../../core/browser-build-importer';
 import { standaloneMode } from '../../core/runtime-mode';
+import { BuildIdentity } from '../../shared/build-identity.component';
 
 type VariantKey = keyof VariantSelection;
 const variantKeys: VariantKey[] = ['itemSet', 'skillSet', 'passiveTree', 'configSet'];
@@ -14,7 +15,7 @@ const lists: Record<VariantKey, keyof Build> = { itemSet: 'itemSets', skillSet: 
 
 @Component({
   selector: 'app-builds',
-  imports: [FormsModule],
+  imports: [FormsModule, BuildIdentity],
   templateUrl: './builds.component.html',
   styleUrl: './builds.component.scss'
 })
