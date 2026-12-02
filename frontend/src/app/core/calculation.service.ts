@@ -4,6 +4,7 @@ import { AppState, BuildRole } from './app-state.service';
 import { BrowserCalculationEngine } from './browser-calculation-engine.service';
 import { Build, Calculation, VariantSelection } from './models';
 import { ServerCalculationEngine } from './server-calculation-engine.service';
+import { standaloneMode } from './runtime-mode';
 
 export type CalculationMode = 'server' | 'browser';
 const preferenceKey = 'exile-compass-calculation-engine';
@@ -17,11 +18,13 @@ export class CalculationService {
   readonly revision = signal(0);
 
   private savedMode(): CalculationMode {
+    if (standaloneMode()) return 'browser';
     try { return localStorage.getItem(preferenceKey) === 'browser' ? 'browser' : 'server'; }
     catch { return 'server'; }
   }
 
   setMode(mode: CalculationMode): void {
+    if (standaloneMode() && mode === 'server') return;
     if (this.mode() === mode) return;
     this.mode.set(mode);
     this.revision.update(value => value + 1);
@@ -41,7 +44,8 @@ export class CalculationService {
     if (strategy !== this.mode() || accuracy !== 'legacy') return false;
     if (strategy === 'browser') {
       const current = this.browser.distributionVersion();
-      return this.browser.phase() === 'ready' && Boolean(current && calculation.engine?.distributionVersion === current);
+      return Boolean(current && calculation.engine?.distributionVersion === current &&
+        calculation.engine?.cacheIdentity === `browser:${current}:legacy`);
     }
     return true;
   }

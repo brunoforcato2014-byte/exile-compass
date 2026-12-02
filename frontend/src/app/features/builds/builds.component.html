@@ -71,7 +71,7 @@
             </div>
             <p class="draft-hint">ⓘ Configure your build before starting the calculation.</p>
             @if (fieldError[role]() || pending.error) { <p class="field-error" role="alert">{{ fieldError[role]() || pending.error }}</p> }
-            @if (pending.status === 'failed' && calculationEngine.mode() === 'browser') {
+            @if (pending.status === 'failed' && calculationEngine.mode() === 'browser' && !standalone) {
               <button class="button button-secondary" type="button" (click)="calculationEngine.setMode('server')">Use Server instead</button>
             }
             <div class="draft-actions">

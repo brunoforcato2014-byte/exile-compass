@@ -4,7 +4,9 @@ import { ApiService } from '../../core/api.service';
 import { AppState, BuildRole } from '../../core/app-state.service';
 import { Build, BuildDraft, SavedBuild, VariantSelection } from '../../core/models';
 import { CalculationService } from '../../core/calculation.service';
-import { Subscription } from 'rxjs';
+import { Subscription, defer, of } from 'rxjs';
+import { importBrowserBuild } from '../../core/browser-build-importer';
+import { standaloneMode } from '../../core/runtime-mode';
 
 type VariantKey = keyof VariantSelection;
 const variantKeys: VariantKey[] = ['itemSet', 'skillSet', 'passiveTree', 'configSet'];
@@ -20,6 +22,7 @@ export class BuildsComponent {
   state = inject(AppState);
   private api = inject(ApiService);
   readonly calculationEngine = inject(CalculationService);
+  readonly standalone = standaloneMode();
   private readonly active: Partial<Record<BuildRole, Subscription>> = {};
   readonly roles: BuildRole[] = ['current', 'target'];
   readonly text = { current: this.state.currentText, target: this.state.targetText };
@@ -83,7 +86,8 @@ export class BuildsComponent {
     const revision = this.state.nextImportRevision(role);
     (role === 'current' ? this.state.currentImporting : this.state.targetImporting).set(true);
     const payload = content.startsWith('eN') || content.startsWith('eJ') ? { code: content } : { xml: content };
-    this.api.importBuild(payload).subscribe({
+    const request = this.standalone ? defer(() => of(importBrowserBuild(content, payload.code ? 'pob-code' : 'xml'))) : this.api.importBuild(payload);
+    request.subscribe({
       next: build => {
         if (!this.state.isCurrentImport(role, revision)) return;
         (role === 'current' ? this.state.currentImporting : this.state.targetImporting).set(false);
@@ -94,7 +98,7 @@ export class BuildsComponent {
       error: error => {
         if (!this.state.isCurrentImport(role, revision)) return;
         (role === 'current' ? this.state.currentImporting : this.state.targetImporting).set(false);
-        this.fieldError[role].set(error.error?.error || 'Import failed. Check the PoB code or XML.');
+        this.fieldError[role].set(error.error?.error || error.message || 'Import failed. Check the PoB code or XML.');
       }
     });
   }

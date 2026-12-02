@@ -1,6 +1,7 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CalculationMode, CalculationService } from '../../core/calculation.service';
+import { standaloneMode } from '../../core/runtime-mode';
 
 const phaseNames: Record<string, string> = {
   'not-initialized': 'Not initialized',
@@ -17,7 +18,7 @@ const phaseNames: Record<string, string> = {
     <div class="card form">
       <label>Calculation engine
         <select [ngModel]="engine.mode()" (ngModelChange)="choose($event)">
-          <option value="server">Server — Path of Building</option>
+          @if (!standalone) { <option value="server">Server — Path of Building</option> }
           <option value="browser">Browser — Compass Core (Experimental)</option>
         </select>
       </label>
@@ -49,6 +50,7 @@ const phaseNames: Record<string, string> = {
 })
 export class SettingsComponent {
   readonly engine = inject(CalculationService);
+  readonly standalone = standaloneMode();
   readonly phaseNames = phaseNames;
   readonly notice = signal('');
 
