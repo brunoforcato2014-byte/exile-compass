@@ -2,8 +2,10 @@
   "name": "frontend",
   "version": "0.0.0",
   "scripts": {
+    "prestart": "node scripts/sync-compass-core.mjs",
     "ng": "ng",
     "start": "ng serve",
+    "prebuild": "node scripts/sync-compass-core.mjs",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "test": "ng test"

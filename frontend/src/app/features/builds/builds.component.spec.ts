@@ -101,6 +101,16 @@ describe('Build Manager async isolation', () => {
     expect(state.current()).toBeNull();
     expect(state.currentDraft()?.build.id).toBe('B');
   });
+  it('cancels the active calculation subscription without promoting its result', () => {
+    component.importBuild('<old/>', 'current');
+    imports[0].next(build('A'));
+    component.confirm('current');
+    expect(calculations[0].observers.length).toBe(1);
+    component.cancel('current');
+    expect(calculations[0].observers.length).toBe(0);
+    calculations[0].next({ metrics: { Life: 999 } });
+    expect(state.current()).toBeNull();
+  });
   it('keeps target confirmed while current is replaced and fails', () => {
     confirm('target', 'T');
     component.importBuild('<current/>', 'current');
