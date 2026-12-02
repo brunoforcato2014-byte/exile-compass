@@ -51,9 +51,12 @@ Abra `http://localhost:4200/`. O modo servidor continua o padrão; requisições
 ```powershell
 # na raiz, após instalar as dependências da raiz e de frontend/
 npm run dev:standalone
+# equivalente: npm run dev:all:standalone
 ```
 
 Abra `http://localhost:4202/`. Esse comando valida a release WASM em `D:/Meu/compass-core-build/releases`, gera o build estático Angular e o serve com os artefatos versionados. Não inicia a API Node.js nem usa Docker. Se a release estiver ausente ou incompleta, o comando termina com uma mensagem de diagnóstico antes de iniciar o servidor. Defina `COMPASS_CORE_RELEASES` para usar outra pasta de releases. Para gerar a release experimental, consulte [experimental/compass-core/README.md](experimental/compass-core/README.md). Reinicie o comando após alterar o código do frontend; esse servidor não faz rebuild automático.
+
+`dev:all:standalone` é um alias do mesmo fluxo: frontend e artefatos locais, sem backend.
 
 No standalone, importação e cálculo ocorrem no navegador. Comparação, simulador e recomendações ainda exigem o modo servidor. Para detalhes e evidências, consulte [docs/browser-standalone.md](docs/browser-standalone.md).
 
