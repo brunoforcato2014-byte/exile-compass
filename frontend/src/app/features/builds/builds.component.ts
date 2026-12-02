@@ -99,7 +99,10 @@ export class BuildsComponent {
       error: error => {
         if (!this.state.isCurrentImport(role, revision)) return;
         (role === 'current' ? this.state.currentImporting : this.state.targetImporting).set(false);
-        this.fieldError[role].set(error.error?.error || error.message || 'Import failed. Check the PoB code or XML.');
+        const parseError = error.error instanceof SyntaxError || error.error?.error instanceof SyntaxError;
+        const message = typeof error.error?.error === 'string' ? error.error.error : error.message || 'Import failed. Check the PoB code or XML.';
+        this.fieldError[role].set(message === 'API unavailable in standalone mode' || parseError
+          ? 'Reload this standalone page and import again. Copy your input before reloading.' : message);
       }
     });
   }

@@ -49,6 +49,17 @@ describe('Build Manager async isolation', () => {
     expect(state.currentDraft()).toBeNull();
     expect(state.currentText()).toBe('<second/>');
   });
+  it('explains how to recover when a static standalone page answers an API import', () => {
+    component.importBuild('<first/>', 'current');
+    imports[0].error({ error: { error: 'API unavailable in standalone mode' } });
+    expect(component.fieldError.current()).toMatch(/Reload.*standalone/i);
+    expect(state.currentDraft()).toBeNull();
+  });
+  it('explains an HTML response parsed as JSON instead of showing a syntax error', () => {
+    component.importBuild('<first/>', 'target');
+    imports[0].error({ error: { error: new SyntaxError('Unexpected token \'<\''), text: '<!doctype html>' }, message: 'Http failure during parsing' });
+    expect(component.fieldError.target()).toMatch(/Reload.*standalone/i);
+  });
   it('ignores an old instance import success and error', () => {
     component.importBuild('<old/>', 'current');
     const newer = TestBed.runInInjectionContext(() => new BuildsComponent());
