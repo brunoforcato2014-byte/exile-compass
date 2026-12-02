@@ -1,0 +1,33 @@
+<article class="gem-group" [class.main]="role() === 'main'" [class.disabled]="!group().enabled" [class.aura]="role() === 'aura'">
+  <header>
+    <div><strong>{{ group().label || group().slot }}</strong>@if(group().label && group().label !== group().slot){<small>{{ group().slot }}</small>}</div>
+    <span class="group-role">{{ role() === 'main' ? 'Main skill' : role() === 'aura' ? 'Auras' : role() === 'linked' ? 'Linked' : 'Utility' }}</span>
+  </header>
+  @if (mainGem(); as main) {
+    <div class="main-skill" [class.inactive]="!main.enabled">
+      <app-game-image [candidates]="assets.gem(main.name, main.id)" [alt]="main.name" />
+      <div><strong>{{ main.name }}</strong><small>@if(main.level){Lv {{main.level}}}@if(main.quality){ · Q {{main.quality}}%}@if(!main.enabled){ · Disabled}</small></div>
+    </div>
+    @if (supports().length) {
+      <div class="supports-label">Linked supports</div>
+      <div class="gem-chain supports">
+        @for (gem of supports(); track $index) {
+          <div class="gem" [class.inactive]="!gem.enabled" [class.gem-red]="assets.gemColor(gem.id) === 'red'" [class.gem-green]="assets.gemColor(gem.id) === 'green'" [class.gem-blue]="assets.gemColor(gem.id) === 'blue'">
+            <app-game-image [candidates]="assets.gem(gem.name, gem.id)" [alt]="gem.name" />
+            <div><strong>{{ gem.name }}</strong><small>@if(gem.level){Lv {{gem.level}}}@if(gem.quality){ · Q{{gem.quality}}%}@if(!gem.enabled){ · Off}</small></div>
+          </div>
+        }
+      </div>
+    }
+    @if (otherGems().length) { <div class="gem-chain secondary">@for(gem of otherGems();track $index){<div class="gem" [class.inactive]="!gem.enabled"><app-game-image [candidates]="assets.gem(gem.name,gem.id)" [alt]="gem.name"/><div><strong>{{gem.name}}</strong><small>@if(gem.level){Lv {{gem.level}}}@if(gem.quality){ · Q{{gem.quality}}}</small></div></div>}</div> }
+  } @else {
+    <div class="gem-chain secondary">
+      @for (gem of group().gems; track $index) {
+        <div class="gem" [class.inactive]="!gem.enabled" [class.gem-red]="assets.gemColor(gem.id) === 'red'" [class.gem-green]="assets.gemColor(gem.id) === 'green'" [class.gem-blue]="assets.gemColor(gem.id) === 'blue'">
+          <app-game-image [candidates]="assets.gem(gem.name, gem.id)" [alt]="gem.name" />
+          <div><strong>{{ gem.name }}</strong><small>@if(gem.level){Lv {{gem.level}}}@if(gem.quality){ · Q{{gem.quality}}%}@if(!gem.enabled){ · Off}</small></div>
+        </div>
+      }
+    </div>
+  }
+</article>

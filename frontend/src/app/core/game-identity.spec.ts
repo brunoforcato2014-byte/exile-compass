@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { equipmentFor, gemGroupsFor } from './game-identity';
+import { equipmentFor, fixedEquipmentFor, fixedFlasksFor, gemGroupsFor, groupRole } from './game-identity';
 import { Build } from './models';
 
 const node = (name: string, attributes: Record<string, string> = {}, children: any[] = [], text?: string) => ({ name, attributes, children, text });
@@ -33,5 +33,22 @@ describe('confirmed visual data', () => {
   it('extracts a flask base when PoB omits a separate base line', () => {
     const flask: Build = { ...build, itemCatalog: [{ id: '1', raw: node('Item', {}, [], 'Rarity: MAGIC\nAlchemist\'s Granite Flask of the Rainbow\nUnique ID: abc\nAdds 10 Armour') }] };
     expect(equipmentFor(flask, { itemSet: '1' })[0]).toMatchObject({ base: 'Granite Flask', modifiers: ['Adds 10 Armour'] });
+  });
+  it('keeps every fixed loadout slot visible when the selected variant has empty slots', () => {
+    const slots = fixedEquipmentFor(build, { itemSet: '1' });
+    expect(slots).toHaveLength(10);
+    expect(slots.find(entry => entry.slot === 'Helmet')?.item?.name).toBe('First');
+    expect(slots.find(entry => entry.slot === 'Ring 2')?.item).toBeUndefined();
+    expect(fixedFlasksFor(build, { itemSet: '1' }).map(entry => entry.slot)).toEqual(['Flask 1', 'Flask 2', 'Flask 3', 'Flask 4', 'Flask 5']);
+  });
+  it('marks aura groups from gem names while keeping utility and main groups distinct', () => {
+    expect(groupRole(gemGroupsFor(build, { skillSet: '1' })[0])).toBe('main');
+    expect(groupRole({ slot: 'Boots', enabled: true, main: false, gems: [{ name: 'Purity of Elements', kind: 'skill', enabled: true, main: false }] })).toBe('aura');
+    expect(groupRole({ slot: 'Gloves', enabled: true, main: false, gems: [{ name: 'Leap Slam', kind: 'skill', enabled: true, main: false }] })).toBe('utility');
+  });
+  it('selects the main active gem when supports precede it in the XML', () => {
+    const withSupportFirst: Build = { ...build, skillSets: [{ id: '1', raw: node('SkillSet', {}, [node('Skill', { slot: 'Weapon 1', mainActiveSkill: '2' }, [node('Gem', { nameSpec: 'Shockwave', gemId: 'SupportGemShockwave' }), node('Gem', { nameSpec: 'Brutality', gemId: 'SupportGemBrutality' }), node('Gem', { nameSpec: 'Cyclone of Tumult', gemId: 'SkillGemCyclone' })])]) }] };
+    const group = gemGroupsFor(withSupportFirst, { skillSet: '1' })[0];
+    expect(group.gems.find(gem => gem.main)?.name).toBe('Cyclone of Tumult');
   });
 });

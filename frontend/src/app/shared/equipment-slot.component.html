@@ -1,0 +1,15 @@
+<div class="slot" [class.occupied]="!!item()" [class]="rarityClass() + ' ' + size()"
+  [attr.tabindex]="item() ? 0 : null" [attr.aria-label]="item() ? slot() + ': ' + item()!.name : slot() + ': empty'"
+  (mouseenter)="show($event)" (mouseleave)="hide()" (focusin)="show($event)" (focusout)="hide()" (keydown.escape)="hide()">
+  @if (item(); as equipped) {
+    <app-game-image [candidates]="assets.equipment(equipped.name, equipped.base, equipped.rarity, slot())" [alt]="equipped.name" />
+  } @else { <span class="empty-mark" aria-hidden="true"></span> }
+  <span class="slot-label">{{ slot() }}</span>
+</div>
+@if (open() && item(); as equipped) {
+  <div class="item-tooltip" role="tooltip" [class]="rarityClass()" [style.left.px]="position().left" [style.top.px]="position().top">
+    <header><strong>{{ equipped.name }}</strong><span>{{ equipped.rarity }}</span></header>
+    @if (base(); as baseName) { @if (baseName !== equipped.name) { <div class="base">{{ baseName }}</div> } }
+    @if (equipped.modifiers.length) { <div class="mods">@for (mod of equipped.modifiers; track $index) { <p>{{ mod }}</p> }</div> }
+  </div>
+}

@@ -1,22 +1,19 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { Build, VariantSelection } from '../../core/models';
-import { Equipment, equipmentFor, gemGroupsFor } from '../../core/game-identity';
-import { GameAssets } from '../../core/game-assets';
-import { GameImage } from '../../shared/game-image.component';
+import { equipmentFor, fixedEquipmentFor, fixedFlasksFor, fixedSlots, gemGroupsFor } from '../../core/game-identity';
+import { EquipmentSlot } from '../../shared/equipment-slot.component';
+import { GemGroupComponent } from '../../shared/gem-group.component';
 
-const primarySlots = ['Weapon 1', 'Helmet', 'Weapon 2', 'Gloves', 'Body Armour', 'Boots'];
-
-@Component({ selector: 'app-game-loadout', imports: [GameImage], changeDetection: ChangeDetectionStrategy.OnPush,
+@Component({ selector: 'app-game-loadout', imports: [EquipmentSlot, GemGroupComponent], changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './game-loadout.component.html', styleUrl: './game-loadout.component.scss' })
 export class GameLoadout {
-  assets = inject(GameAssets);
   build = input.required<Build>(); selection = input.required<VariantSelection>();
   equipment = computed(() => equipmentFor(this.build(), this.selection()));
-  mainEquipment = computed(() => primarySlots.map(slot => ({ slot, item: this.equipment().find(item => item.slot === slot) })));
-  accessories = computed(() => this.equipment().filter(item => /^(Amulet|Ring [123]|Belt)$/.test(item.slot)));
-  flasks = computed(() => this.equipment().filter(item => /^Flask /i.test(item.slot)));
-  jewels = computed(() => this.equipment().filter(item => /jewel|abyssal socket/i.test(item.slot)));
-  other = computed(() => this.equipment().filter(item => !primarySlots.includes(item.slot) && !this.accessories().includes(item) && !this.flasks().includes(item) && !this.jewels().includes(item)));
+  mainEquipment = computed(() => fixedEquipmentFor(this.build(), this.selection()).slice(0, 6));
+  accessories = computed(() => fixedEquipmentFor(this.build(), this.selection()).slice(6));
+  flasks = computed(() => fixedFlasksFor(this.build(), this.selection()));
+  other = computed(() => this.equipment().filter(item => !fixedSlots.includes(item.slot as typeof fixedSlots[number]) && !/^Flask [1-5]$/.test(item.slot)));
   gemGroups = computed(() => gemGroupsFor(this.build(), this.selection()));
-  rarity(item: Equipment): string { return `rarity-${item.rarity.toLowerCase()}`; }
+  mainGroup = computed(() => this.gemGroups().find(group => group.main));
+  secondaryGroups = computed(() => this.gemGroups().filter(group => !group.main));
 }

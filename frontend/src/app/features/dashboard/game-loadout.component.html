@@ -3,50 +3,28 @@
     <header><span class="eyebrow">Confirmed item set</span><h3>Equipment</h3></header>
     <div class="inventory" aria-label="Equipped items">
       @for (entry of mainEquipment(); track entry.slot) {
-        <div class="inventory-slot" [class.empty]="!entry.item" [attr.data-slot]="entry.slot">
-          @if (entry.item; as item) {
-            <div class="equipment" tabindex="0" [class]="rarity(item)" [attr.aria-label]="item.slot + ': ' + item.name">
-              <app-game-image [candidates]="assets.equipment(item.name, item.base, item.rarity, item.slot)" [alt]="item.name" />
-              <small>{{ item.slot }}</small>
-              <div class="item-tooltip" role="tooltip">
-                <strong>{{ item.name }}</strong>@if ((item.base || assets.baseName(item.name)) && (item.base || assets.baseName(item.name)) !== item.name) { <span>{{ item.base || assets.baseName(item.name) }}</span> }
-                @for (mod of item.modifiers; track $index) { <p>{{ mod }}</p> }
-              </div>
-            </div>
-          } @else { <small>{{ entry.slot }}</small> }
-        </div>
+        <app-equipment-slot [attr.data-slot]="entry.slot" [slot]="entry.slot" [item]="entry.item" />
       }
     </div>
-    @if (accessories().length) {
-      <h4>Accessories</h4><div class="item-strip">
-        @for (item of accessories(); track item.slot) { <div class="equipment compact" tabindex="0" [class]="rarity(item)" [attr.aria-label]="item.slot + ': ' + item.name"><app-game-image [candidates]="assets.equipment(item.name, item.base, item.rarity, item.slot)" [alt]="item.name"/><small>{{item.slot}}</small><div class="item-tooltip" role="tooltip"><strong>{{item.name}}</strong><span>{{item.base || assets.baseName(item.name)}}</span>@for(mod of item.modifiers;track $index){<p>{{mod}}</p>}</div></div> }
-      </div>
-    }
-    @if (flasks().length) {
-      <h4>Flasks</h4><div class="item-strip">
-        @for (item of flasks(); track item.slot) { <div class="equipment compact" tabindex="0" [class]="rarity(item)" [attr.aria-label]="item.slot + ': ' + item.name"><app-game-image [candidates]="assets.equipment(item.name, item.base, item.rarity, item.slot)" [alt]="item.name"/><small>{{item.slot}}</small><div class="item-tooltip" role="tooltip"><strong>{{item.name}}</strong><span>{{item.base || assets.baseName(item.name)}}</span>@for(mod of item.modifiers;track $index){<p>{{mod}}</p>}</div></div> }
-      </div>
-    }
-    @if (jewels().length || other().length) {
-      <h4>Jewels & other</h4><div class="item-strip">
-        @for (item of jewels().concat(other()); track item.slot) { <div class="equipment compact" tabindex="0" [class]="rarity(item)" [attr.aria-label]="item.slot + ': ' + item.name"><app-game-image [candidates]="assets.equipment(item.name, item.base, item.rarity, item.slot)" [alt]="item.name"/><small>{{item.slot}}</small><div class="item-tooltip" role="tooltip"><strong>{{item.name}}</strong><span>{{item.base || assets.baseName(item.name)}}</span>@for(mod of item.modifiers;track $index){<p>{{mod}}</p>}</div></div> }
-      </div>
-    }
+    <div class="inventory-below">
+      <div><h4>Accessories</h4><div class="accessory-grid">
+        @for (entry of accessories(); track entry.slot) { <app-equipment-slot [slot]="entry.slot" [item]="entry.item" size="accessory" /> }
+      </div></div>
+      <div><h4>Flasks</h4><div class="flask-grid">
+        @for (entry of flasks(); track entry.slot) { <app-equipment-slot [slot]="entry.slot" [item]="entry.item" size="flask" /> }
+      </div></div>
+    </div>
+    <h4>Jewels & other</h4>
+    <div class="other-grid">
+      @for (item of other(); track item.slot) { <app-equipment-slot [slot]="item.slot" [item]="item" size="other" /> }
+      @empty { <div class="other-empty">No other items in this set</div> }
+    </div>
   </section>
   <section class="card skills-panel">
     <header><span class="eyebrow">Confirmed skill set</span><h3>Skill gems & supports</h3></header>
-    @for (group of gemGroups(); track $index) {
-      <div class="gem-group" [class.main]="group.main" [class.disabled]="!group.enabled">
-        <div class="group-label"><strong>{{ group.label || group.slot }}</strong>@if(group.main){<span>Main skill</span>}<small>{{ group.slot }}</small></div>
-        <div class="gem-chain">
-          @for (gem of group.gems; track $index) {
-            <div class="gem" [class.disabled]="!gem.enabled" [class.main-gem]="gem.main" [class.gem-red]="assets.gemColor(gem.id) === 'red'" [class.gem-green]="assets.gemColor(gem.id) === 'green'" [class.gem-blue]="assets.gemColor(gem.id) === 'blue'" [class.gem-white]="assets.gemColor(gem.id) === 'white'">
-              <app-game-image [candidates]="assets.gem(gem.name, gem.id)" [alt]="gem.name" />
-              <div><strong>{{ gem.name }}</strong><small>{{ gem.kind === 'support' ? 'Support' : 'Skill' }}@if(gem.level){ · Lv {{gem.level}}}@if(gem.quality){ · Q {{gem.quality}}%}@if(!gem.enabled){ · Disabled}</small></div>
-            </div>
-          }
-        </div>
-      </div>
-    } @empty { <p class="empty-copy">No gem groups available for this skill set.</p> }
+    @if (mainGroup(); as group) { <app-gem-group [group]="group" /> }
+    @if (secondaryGroups().length) { <h4>Other linked groups</h4> }
+    @for (group of secondaryGroups(); track $index) { <app-gem-group [group]="group" /> }
+    @if (!gemGroups().length) { <p class="empty-copy">No gem groups available for this skill set.</p> }
   </section>
 </div>
